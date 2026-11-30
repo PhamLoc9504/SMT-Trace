@@ -1,6 +1,19 @@
 # Simulator and scenarios
 
-Status: planned design. Numeric values are starting points; tune them in Phase 1 and 2 and update this file.
+Status: Phase 1 part (S1, no injected faults) is built in `src/smt_trace/simulator/` and verified. S2, S3 and faults are planned. Numeric values are starting points; tune them in Phase 2 and update this file.
+
+## Code layout
+
+| Module | Role |
+|---|---|
+| `preset.py` | loads `scenarios/<preset>.yaml` |
+| `generator.py` | pure: preset in, `Insert` / `Update` / `Telemetry` events out, in simulated-time order |
+| `profile.py` | thermal profile of one board |
+| `repository.py` | the only OLTP writer (audit rules) |
+| `writer.py` | one `UnitOfWork` per simulated hour, then telemetry produce and flush; refuses non-empty OLTP |
+| `ids.py` | `SMT_NAMESPACE`, `row_id()` |
+
+Presets list plain shop-floor events (recipe changes, batch starts, maintenance). They never name a scenario. A board's telemetry is one event at its reflow start, carrying all its samples.
 
 ## Behavior
 
@@ -42,6 +55,17 @@ One board per line every 2 simulated minutes; about 165 samples per board.
 
 Recipe peak setpoint 245 °C. Board metrics vary around nominal with small Gaussian noise (peak sigma about 1.2 °C). Baseline defect rate about 1 %. Material batches roll over periodically on both lines. `create_by` and `update_by` are `simulator`.
 
+As built:
+
+- **Boards:** one per line every 2 min, `SMT-03` offset by 1 min. Work order every 240 boards per line.
+- **Profile** (parametric, 165 samples every 2 s): preheat 25 → 150 °C at about 1.4 °C/s, soak 150 → 200 °C over about 90 s, ramp 1.0 °C/s to peak = recipe peak + N(0, 1.2), 15 s dwell, cool 1.5 °C/s; 3 % jitter per rate, 0.3 °C sample noise. Baseline TAL about 62 s; at 252 °C about 74 s. 8 zones mapped from conveyor speed (440 cm oven); zone setpoints derived from the recipe; `fan_rpm` 2400 ± 12.
+- **QC:** one inspection per board, 15 min after reflow, `received_at` 1 min later. FAIL probability is 1 % plus up to 7 % that scales with the board's measured peak from 247 to 252 °C. Hot failures use thermal defect codes. `void_pct` N(8, 2).
+- **Batches:** `SP-0001...` numbered in start order, received (`RELEASED`) 2 h before first use, `IN_USE` at first use, `CONSUMED` when no line uses it any more.
+- **Maintenance:** routine `PREVENTIVE` entries, inserted at start, updated with `ended_at_utc` 30 min later.
+- **Random numbers:** `random.Random(f"{seed}|<concern>|<entity>")` per board and concern (`process`, `qc`, `batch`).
+
+Verified smoke result (seed 20260105): SMT-03 in h12-18 mean peak 252.5 °C, TAL 73.7 s, 14/180 FAIL; SMT-02 in the same window 245.5 °C, 61.8 s, 3/180; baseline 245.4 °C on both lines.
+
 **Baseline window for both presets: hours 0-8** (240 boards per line), with no scenario and no unusual change.
 
 ## Scenarios
@@ -63,6 +87,8 @@ Expected signatures:
 | S3 | `SMT-02` peak drifts down, variance grows | defect rate rises late in the window | `fan_rpm` falls; maintenance alarm, then repair |
 
 Phase 1 implements S1 (including its distractor) only. S2 and S3 arrive in Phase 2.
+
+S1 timelines as built: shared batch on both lines at h11.75 (`smoke`) / h29.75 (`full`); `SMT-03` recipe v2 (252 °C) at h12 / h30, v3 (245 °C) at h18 / h38. `smoke` also has own batches per line at h0 and h22 and maintenance at h20 and h21; `full` has per-line rollovers about every 12 h and daily maintenance (see the preset files).
 
 ## Injected data faults (Phase 2)
 

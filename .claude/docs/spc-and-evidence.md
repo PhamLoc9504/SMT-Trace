@@ -1,17 +1,20 @@
 # SPC, evidence, dashboard and AI report
 
-Status: planned design. Thresholds marked "proposed" should be tuned against ground truth and updated here.
+Status: board metrics, `spc_limits` and `spc_points` are built (Step 6, dbt). Capability, incidents, evidence, dashboard and report are planned. Thresholds marked "proposed" should be tuned against ground truth and updated here.
 
 ## Board metrics (`fct_board_reflow`)
+
+Computed in `silver.int_board_thermal_metrics`, joined into `gold.fct_board_reflow`.
 
 | Metric | Definition | Illustrative spec |
 |---|---|---|
 | `peak_temp_c` | maximum board temperature | 235-250 °C |
-| `tal_s` | time above liquidus (217 °C) | 45-90 s |
+| `tal_s` | time at or above liquidus (`>= 217 °C`) | 45-90 s |
 | `soak_time_s` | time from first reaching 150 °C to first reaching 200 °C | 60-120 s |
-| `ramp_rate_c_per_s` | maximum rise over any 10 s window while heating | at most 3.0 °C/s |
+| `ramp_rate_c_per_s` | maximum of `(T(t+10 s) - T(t)) / 10` with both samples at or before the peak | at most 3.0 °C/s |
 
-- Each non-null sample covers the time until the next non-null sample.
+- Each non-null sample covers the time until the next non-null sample (the last covers 0 s). With no nulls TAL is 2 s × samples ≥ 217 °C, as in `tests/simulation_summary.py`.
+- Verified on `smoke`: baseline h0-8 peak 245.4 °C and TAL 61.6-61.8 s on both lines; `SMT-03` h12-18 peak 252.5 °C, TAL 73.7 s, 14/180 QC FAIL; `SMT-02` h12-18 245.5 °C, 61.8 s, 3/180.
 - A board with more than 5 % missing temperature samples (proposed) is flagged unreliable and excluded from SPC.
 - Spec limits live in the `spec_limits` seed. They are illustrative SAC305 values. IPC-7530 is profiling guidance; do not describe these numbers as mandated by it.
 
@@ -27,9 +30,19 @@ UCL    = center + 3 * sigma
 LCL    = center - 3 * sigma
 ```
 
-- **Frozen:** `spc_limits` is insert-only. A row is created once data exists beyond the baseline end, and is not recalculated afterwards.
+- **Frozen:** `spc_limits` is insert-only (incremental, `append`, inserts only missing keys). It is not recalculated afterwards. Verified: a second `dbt build` inserts 0 rows and the table hash and `_computed_at` stay the same.
+- **When it freezes (Step 7).** A line and product is ready only when **both** hold:
+  - the gap-free offset prefix of `mes_production` contains a board of the line with `reflow_start_utc >= baseline_end_utc`;
+  - the gap-free offset prefix of telemetry contains a sample of the line from a board that started at or after the end (`sample_ts_utc - elapsed_s`).
+
+  `silver.int_lake_offset_prefix` gives, per source and partition, the highest offset up to which every offset from 0 is in Bronze. The simulator emits boards in simulated-time order, one partition per line key, so every message of a baseline board has a lower offset and is already loaded. This prevents freezing from h8 MES rows while h7 telemetry is missing or cut short (a cut-short board with no nulls would still count as reliable). Boards in the window still without telemetry after the gate are truly missing, not late. Assumption: topics start at offset 0 with no gaps (fresh topic, no transactional producer). If that fails, no limits appear (runbook).
+- Known limit until Step 10: `spc_points` is rebuilt every run, so a board whose telemetry is still arriving can show briefly with truncated metrics and heal on the next run.
 - **Not keyed by recipe version.** Limits carry across recipe changes; otherwise S1 would define its own "normal" and disappear.
-- Re-baselining is a deliberate act: edit the seed, then `--full-refresh` that model.
+- Re-baselining is a deliberate act: edit the seed, then `dbt build --full-refresh -s spc_limits+`.
+- Only reliable boards count, in the baseline and in `spc_points`. Series order is `reflow_start_utc`, then `board_code`.
+- Columns: line, product, metric, baseline window, `baseline_n`, `center`, `mr_bar`, `sigma`, `ucl`, `lcl`, `_computed_at`.
+
+`spc_points` (one row per reliable board and metric): value, `moving_range`, the frozen `center`/`sigma`/`ucl`/`lcl`, `z`, `rule_1`..`rule_4`, `is_signal`, plus `recipe_version` and `batch_code` for display. Flags are null when no limits exist yet. The long metric list comes from the macro `board_metrics_long`, shared with `spc_limits`.
 
 ## Western Electric rules
 
@@ -42,9 +55,13 @@ LCL    = center - 3 * sigma
 
 With four rules, a stable process still raises occasional signals. "In control" in tests therefore means no sustained cluster, not zero violations. Phase 1 criterion (proposed): on `SMT-02`, rule 1 on under 1 % of points and never 3 in a row.
 
+A rule flags the point that completes the pattern: rule 2 counts the last 3 points, rule 3 the last 5, rule 4 the last 8, and the current point must be on the counted side.
+
+Verified on `smoke`: `SMT-02` rule 1 on 0.00-0.69 % of points per metric, longest run 1 (criterion met). `SMT-03` peak: rule 1 on all 180 points in h12-18; TAL: 171 of 180.
+
 ## Capability
 
-Within-window `sigma` from the average moving range:
+Planned for Step 8 (`mart_capability`, with the SPC page). Within-window `sigma` from the average moving range:
 
 ```
 Cp  = (USL - LSL) / (6 * sigma)

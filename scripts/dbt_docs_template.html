@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%TITLE%</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5d6675; --line: #dde1e7;
+  --accent: #2563eb; --code-bg: #eef1f5; --warn: #b45309; --edge: #b3bac6; --edge-hi: #2563eb;
+  --bronze: #b4652a; --silver: #64748b; --gold: #b8860b; --seed: #2f855a;
+  --bronze-bg: #fbeee4; --silver-bg: #edf0f4; --gold-bg: #fbf3dc; --seed-bg: #e3f4ea;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151b; --panel: #1a1f27; --text: #e5e8ee; --muted: #9aa3b2; --line: #2c333f;
+    --accent: #7aa7ff; --code-bg: #232a35; --warn: #f0a35a; --edge: #4a5363; --edge-hi: #7aa7ff;
+    --bronze: #e0915a; --silver: #9fb0c6; --gold: #e2b545; --seed: #5fc48c;
+    --bronze-bg: #3a2a1f; --silver-bg: #262d38; --gold-bg: #382f17; --seed-bg: #1c3428;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151b; --panel: #1a1f27; --text: #e5e8ee; --muted: #9aa3b2; --line: #2c333f;
+  --accent: #7aa7ff; --code-bg: #232a35; --warn: #f0a35a; --edge: #4a5363; --edge-hi: #7aa7ff;
+  --bronze: #e0915a; --silver: #9fb0c6; --gold: #e2b545; --seed: #5fc48c;
+  --bronze-bg: #3a2a1f; --silver-bg: #262d38; --gold-bg: #382f17; --seed-bg: #1c3428;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x: hidden; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
+.top { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding-top: 10px; padding-bottom: 10px; }
+.top h1 { font-size: 18px; margin: 0; }
+.stats { color: var(--muted); font-size: 13px; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
+input[type=search] { min-width: 0; width: 240px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+button { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg); color: var(--text); cursor: pointer; }
+button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin: 16px 0; }
+.panel > summary { cursor: pointer; font-weight: 600; font-size: 16px; }
+.overview h2 { font-size: 20px; margin: 12px 0 4px; }
+.overview h3 { font-size: 16px; margin: 16px 0 4px; }
+.overview ul, .overview ol { padding-left: 22px; }
+.graph-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
+.graph-head h2 { margin: 0; font-size: 16px; }
+.legend-item { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 2px solid; }
+.graph { overflow-x: auto; margin-top: 10px; }
+.graph svg { display: block; }
+.graph.fit svg { width: 100%; height: auto; min-width: 720px; }
+.graph-head button { margin-left: auto; }
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+.edge.hi { stroke: var(--edge-hi); stroke-width: 2.4; }
+.gnode rect { stroke-width: 1.6; }
+.gnode text { font-size: 12px; dominant-baseline: central; fill: var(--text);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+.gnode:hover rect, .gnode.hi rect { stroke-width: 3; }
+.graph.focus .edge:not(.hi), .graph.focus .gnode:not(.hi) { opacity: 0.25; }
+.layer-bronze { --c: var(--bronze); --cb: var(--bronze-bg); }
+.layer-silver { --c: var(--silver); --cb: var(--silver-bg); }
+.layer-gold { --c: var(--gold); --cb: var(--gold-bg); }
+.layer-seed { --c: var(--seed); --cb: var(--seed-bg); }
+.gnode rect { fill: var(--cb); stroke: var(--c); }
+.swatch { background: var(--cb); border-color: var(--c); }
+.main { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; align-items: start; }
+nav.toc { position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow-y: auto; font-size: 13.5px; padding: 8px 0 24px; }
+nav.toc h4 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 2px 0; color: var(--text); overflow-wrap: anywhere; }
+nav.toc li a:hover { color: var(--accent); }
+section.layer > h2 { font-size: 20px; margin: 24px 0 8px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--c, var(--line));
+  border-radius: 10px; padding: 14px 18px; margin: 0 0 14px; }
+.card[data-layer=bronze] { --c: var(--bronze); } .card[data-layer=silver] { --c: var(--silver); }
+.card[data-layer=gold] { --c: var(--gold); } .card[data-layer=seed] { --c: var(--seed); }
+.card:target { box-shadow: 0 0 0 3px var(--accent); }
+.card header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.card h3 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.badge { font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--c); background: var(--cb); color: var(--text); }
+.badge.plain { --c: var(--line); --cb: var(--bg); }
+.relation { color: var(--muted); }
+.desc p { margin: 8px 0; }
+.row { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0; font-size: 14px; align-items: baseline; }
+.label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; min-width: 88px; }
+.chip { display: inline-block; font-size: 12px; padding: 0 7px; margin: 1px 4px 1px 0; border-radius: 4px;
+  background: var(--code-bg); border: 1px solid var(--line); }
+ul.unit { margin: 0; padding-left: 18px; flex: 1 1 300px; }
+.table-wrap { overflow-x: auto; margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+th { background: var(--bg); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td.type { color: var(--muted); white-space: nowrap; font-size: 12.5px; }
+td:first-child { white-space: nowrap; }
+th:nth-child(3) { width: 48%; }
+.muted { color: var(--muted); }
+.warn { color: var(--warn); }
+details { margin-top: 10px; }
+details summary { cursor: pointer; font-size: 14px; }
+pre { background: var(--code-bg); padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0 0; }
+pre code { background: none; padding: 0; }
+.empty { display: none; color: var(--muted); padding: 24px 0; }
+@media (max-width: 900px) {
+  .main { grid-template-columns: minmax(0, 1fr); }
+  nav.toc { display: none; }
+  .tools { margin-left: 0; width: 100%; }
+  input[type=search] { flex: 1 1 100%; width: auto; }
+  .panel { padding: 14px; }
+}
+@media (max-width: 640px) {
+  thead { display: none; }
+  table, tbody, tr, td { display: block; }
+  tr { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  tr:last-child { border-bottom: 0; }
+  td { border: 0; padding: 2px 0; }
+  td:first-child, td.type { display: inline-block; margin-right: 8px; }
+}
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap">
+  <h1>%PROJECT%</h1>
+  <span class="stats">%STATS%</span>
+  <div class="tools">
+    <input type="search" id="q" placeholder="Search models and columns" aria-label="Search">
+    %FILTERS%
+  </div>
+</div></div>
+<div class="wrap">
+  <details class="panel overview" open><summary>Overview</summary>%OVERVIEW%</details>
+  <div class="panel">
+    <div class="graph-head"><h2>Lineage</h2>%LEGEND%
+      <span class="muted" style="font-size:13px">Hover a node to trace it, click to open it.</span>
+      <button type="button" id="fit">Actual size</button></div>
+    <div class="graph fit" id="graph">%SVG%</div>
+  </div>
+  <div class="main">
+    <nav class="toc">%NAV%</nav>
+    <main>%SECTIONS%<p class="empty" id="empty">No model matches the search.</p></main>
+  </div>
+</div>
+<script>
+const edges = %EDGES%;
+const up = {}, down = {};
+for (const [a, b] of edges) { (down[a] ||= []).push(b); (up[b] ||= []).push(a); }
+function reach(start, map) {
+  const seen = new Set([start]), todo = [start];
+  while (todo.length) for (const n of map[todo.pop()] || []) if (!seen.has(n)) { seen.add(n); todo.push(n); }
+  return seen;
+}
+const graph = document.getElementById('graph'), fit = document.getElementById('fit');
+fit.addEventListener('click', () => {
+  fit.textContent = graph.classList.toggle('fit') ? 'Actual size' : 'Fit to width';
+});
+graph.querySelectorAll('.gnode').forEach(node => {
+  node.addEventListener('mouseenter', () => {
+    const id = node.dataset.id, a = reach(id, up), d = reach(id, down);
+    graph.classList.add('focus');
+    graph.querySelectorAll('.gnode').forEach(n => n.classList.toggle('hi', a.has(n.dataset.id) || d.has(n.dataset.id)));
+    graph.querySelectorAll('.edge').forEach(e => e.classList.toggle('hi',
+      (a.has(e.dataset.to) && a.has(e.dataset.from)) || (d.has(e.dataset.from) && d.has(e.dataset.to))));
+  });
+  node.addEventListener('mouseleave', () => {
+    graph.classList.remove('focus');
+    graph.querySelectorAll('.hi').forEach(n => n.classList.remove('hi'));
+  });
+});
+const q = document.getElementById('q'), buttons = document.querySelectorAll('[data-filter]');
+let layer = 'all';
+function apply() {
+  const term = q.value.trim().toLowerCase();
+  let shown = 0;
+  document.querySelectorAll('section.layer').forEach(sec => {
+    let any = false;
+    sec.querySelectorAll('.card').forEach(c => {
+      const ok = (layer === 'all' || c.dataset.layer === layer) && c.dataset.search.includes(term);
+      c.hidden = !ok; any ||= ok; shown += ok;
+    });
+    sec.hidden = !any;
+  });
+  document.getElementById('empty').style.display = shown ? 'none' : 'block';
+  buttons.forEach(b => b.classList.toggle('on', b.dataset.filter === layer));
+}
+q.addEventListener('input', apply);
+buttons.forEach(b => b.addEventListener('click', () => { layer = b.dataset.filter; apply(); }));
+apply();
+</script>
+</body>
+</html>

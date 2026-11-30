@@ -1,0 +1,172 @@
+# Walkthrough: tự kiểm tra và theo dõi dữ liệu qua từng tầng
+
+Status: đúng với Phase 1 Step 7 (đã có CDC, lake, Bronze, dbt Silver/Gold và DAG Airflow `smt_pipeline`; chưa có dashboard). Cập nhật khi Step 8 xong.
+
+Luồng dữ liệu:
+
+```
+OLTP ─Debezium─> Kafka ─lake-sink─> RustFS (Parquet) ─loader─> Bronze ─dbt─> Silver ─dbt─> Gold
+                                          └──── Airflow smt_pipeline, mỗi 5 phút ────┘
+```
+
+Theo dõi một recipe và hai board qua mọi tầng (preset `smoke`):
+
+| Đối tượng | Ý nghĩa |
+|---|---|
+| `RCP-X72-SMT03` | v1 → v2 (252 °C, h12) → v3 (245 °C, h18) |
+| `X72-SMT03-000360` | reflow 11:59 UTC, recipe v1, peak 245.2 °C |
+| `X72-SMT03-000361` | reflow 12:01 UTC, recipe v2, peak 251.2 °C (board đầu tiên của S1) |
+
+Lưu ý: chạy bằng **PowerShell**; dùng `127.0.0.1`, không dùng `localhost`; dùng `curl.exe` (trong PowerShell `curl` là tên của lệnh khác). Lệnh Kafka có in thêm một dòng về KIP-848, bỏ qua được.
+
+## Phần A — Xem dữ liệu ở từng tầng (không sửa gì)
+
+### A0. Giao diện web
+
+- RustFS console: http://127.0.0.1:9001 (đăng nhập bằng `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` trong `.env`).
+- Airflow: http://127.0.0.1:8080 → DAG `smt_pipeline` (hai task `load_bronze` → `run_dbt`). Bấm vào một run, chọn task, mở tab Logs để xem loader nạp bao nhiêu file và kết quả `dbt build`.
+- DBeaver: OLTP `127.0.0.1:5433` (db và user `oltp`), DWH `127.0.0.1:5434` (db và user `dwh`); mật khẩu trong `.env`.
+
+```powershell
+docker compose ps
+docker stats --no-stream
+```
+
+### A1. OLTP chỉ giữ trạng thái hiện tại
+
+```powershell
+docker compose exec postgres-oltp psql -U oltp -d oltp -c "select recipe_code, recipe_version, peak_setpoint_c, effective_at_utc from recipe"
+docker compose exec postgres-oltp psql -U oltp -d oltp -c "select board_code, reflow_start_local from mes_production where board_code in ('X72-SMT03-000360','X72-SMT03-000361')"
+```
+
+- SMT-03 chỉ còn **v3**: mỗi lần đổi recipe là update đè lên dòng cũ, nên v1 và v2 không còn trong OLTP.
+- Giờ reflow là giờ nhà máy (UTC+8): 19:59 và 20:01.
+
+### A2. Debezium
+
+```powershell
+curl.exe -s http://127.0.0.1:8083/connectors/smt-oltp/status
+docker compose exec postgres-oltp psql -U oltp -d oltp -c "select slot_name, plugin, active from pg_replication_slots"
+```
+
+Connector và task đều phải `RUNNING`; slot `smt_oltp` có `active = t`.
+
+### A3. Kafka còn giữ đủ lịch sử mà OLTP đã mất
+
+```powershell
+docker compose exec -e KAFKA_HEAP_OPTS=-Xmx128m kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:19092 --topic smt.public.recipe --from-beginning --max-messages 4 --timeout-ms 15000 --formatter-property print.offset=true
+docker compose exec -e KAFKA_HEAP_OPTS=-Xmx128m kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:19092 --topic smt.telemetry.reflow --from-beginning --max-messages 3 --timeout-ms 15000
+docker compose exec -e KAFKA_HEAP_OPTS=-Xmx128m kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:19092 --describe --group smt-lake-sink
+```
+
+- Topic recipe có 4 message, mỗi message có `before` và `after`. Offset 2 và 3 là hai lần đổi v1 → v2 → v3.
+- Thời gian trong message là epoch micro giây.
+- `LAG = 0` ở mọi partition nghĩa là lake-sink đã đọc hết.
+
+### A4. Lake (RustFS)
+
+- Trong console, mở `smt-lake/recipe/`: có `dt=2026-01-05/hour=00`, `hour=12`, `hour=18`, ứng với ba lần recipe thay đổi (partition theo giờ nghiệp vụ, không theo giờ ghi).
+
+```powershell
+uv run --env-file .env python scripts/check_lake.py
+docker compose logs lake-sink --tail 20
+```
+
+### A5. Bronze: JSON thô kèm nguồn gốc file và offset
+
+```powershell
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select source, count(*) files, sum(row_count) rows from bronze.load_manifest group by 1"
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select _file_key, _kafka_offset, payload->>'op' op, payload->'after'->>'recipe_version' v from bronze.recipe order by _kafka_offset"
+docker compose exec airflow airflow dags trigger smt_pipeline   # chạy lại: log của load_bronze báo "loaded 0 new file(s)"
+```
+
+### A6. Silver: ép kiểu, khử trùng, đổi sang UTC
+
+```powershell
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select board_code, reflow_start_utc from silver.stg_mes_production where board_code in ('X72-SMT03-000360','X72-SMT03-000361')"
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select recipe_code, recipe_version, effective_at_utc, op, _source_lsn from silver.stg_recipe_history order by _source_lsn"
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select count(*), count(distinct event_id) from silver.stg_telemetry"
+```
+
+19:59 và 20:01 giờ nhà máy thành **11:59 và 12:01 UTC**.
+
+### A7. Gold: SCD2, fact và SPC
+
+```powershell
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select line_code, recipe_version, valid_from_utc, valid_to_utc, is_current from gold.dim_recipe order by 1, 3"
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select board_code, recipe_version, batch_code, round(peak_temp_c::numeric,1) peak, tal_s from gold.fct_board_reflow where board_code in ('X72-SMT03-000360','X72-SMT03-000361')"
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select line_code, metric_name, baseline_n, round(center::numeric,2) center, round(lcl::numeric,2) lcl, round(ucl::numeric,2) ucl from gold.spc_limits order by 2, 1"
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select board_code, round(value::numeric,1) value, round(z::numeric,1) z, rule_1 from gold.spc_points where line_code='SMT-03' and metric_name='peak_temp_c' and reflow_start_utc between '2026-01-05 11:50+00' and '2026-01-05 12:10+00' order by reflow_start_utc"
+```
+
+- Board 360 gắn với v1, board 361 gắn với v2: board được ghép với version recipe có hiệu lực lúc nó reflow.
+- Từ 12:01, `rule_1` bật liên tục.
+
+### A8. Sơ đồ lineage bronze → silver → gold
+
+```powershell
+docker compose exec airflow /home/airflow/dbt-venv/bin/dbt docs generate
+docker compose cp airflow:/tmp/dbt/target/manifest.json dbt/target/manifest.json
+docker compose cp airflow:/tmp/dbt/target/catalog.json dbt/target/catalog.json
+uv run python scripts/build_dbt_docs.py
+start .\dbt-docs.html
+```
+
+- Script in ra `every model, source, seed and column is documented`; nếu thiếu mô tả, nó liệt kê từng model hoặc cột còn thiếu.
+- Đầu trang là Overview, ngay dưới là sơ đồ lineage: màu nâu là Bronze, xám là Silver, vàng là Gold, xanh là seed. Rê chuột lên một node để tô sáng toàn bộ upstream và downstream của nó; bấm vào node để nhảy tới thẻ của model đó. Nút "Actual size" hiện sơ đồ ở kích thước thật (cuộn ngang được).
+- Mỗi thẻ có upstream/downstream, test, bảng cột (kiểu dữ liệu lấy từ database, mô tả, test của từng cột) và SQL gốc.
+- Ô tìm kiếm lọc theo tên model hoặc tên cột (thử `batch_version_key`).
+- `dbt-docs.html` chỉ để xem và đã nằm trong `.gitignore`. Mô tả gốc nằm trong các file yml và `dbt/models/docs.md`.
+
+### A9. Điều kiện chốt baseline (offset liền mạch)
+
+```powershell
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select * from silver.int_lake_offset_prefix order by 1, 2"
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select line_code, metric_name, baseline_n, _computed_at from gold.spc_limits order by 1, 2"
+```
+
+- `last_contiguous_offset` là offset cao nhất mà mọi offset từ 0 tới nó đều đã có trong Bronze. Sau khi chạy xong, nó bằng `max_loaded_offset` (không có lỗ hổng).
+- `spc_limits` chỉ được chốt khi phần liền mạch này của **cả** MES và telemetry đã chứa một board bắt đầu sau h8 trên line đó. Vì vậy `baseline_n` luôn là **240**, kể cả khi chạy thời gian thực.
+
+## Phần B — Tự tạo thay đổi và theo nó qua pipeline (hoàn tác được)
+
+### B1. Xoá mềm một bản ghi QC
+
+```powershell
+docker compose exec postgres-oltp psql -U oltp -d oltp -c "update qc_inspection set is_delete = true, update_date = now(), update_by = 'manual-test' where inspection_code = 'QC-X72-SMT03-000361-1'"
+# đợi khoảng 35 giây (lake-sink ghi file mỗi 30 giây)
+docker compose exec -e KAFKA_HEAP_OPTS=-Xmx128m kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:19092 --topic smt.public.qc_inspection
+uv run --env-file .env python -m smt_trace.loader     # "loaded 1 new file(s)"
+docker compose exec airflow /home/airflow/dbt-venv/bin/dbt build -s +fct_qc_inspection
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select count(*) from gold.fct_qc_inspection"    # 1439
+```
+
+- Offset của topic QC tăng thêm 1; `fct_qc_inspection` còn 1439 dòng.
+- **Hoàn tác:** chạy lại lệnh `update` với `is_delete = false`, đợi khoảng 35 giây, rồi chạy loader và `dbt build`. Số dòng quay về 1440: bản ghi được khôi phục sẽ xuất hiện lại.
+- `check_lake.py` vẫn pass sau thí nghiệm (số id không đổi).
+
+### B2. Chạy lặp lại không bị trùng
+
+- Loader chạy hai lần liên tiếp: lần hai nạp 0 file.
+- `dbt build` chạy hai lần: `spc_limits` báo `INSERT 0 0` (limit không bị tính lại).
+
+## Phần C — Chạy lại từ đầu, xem dữ liệu chảy thời gian thực
+
+Phần này **xoá toàn bộ dữ liệu local**.
+
+```powershell
+docker compose down -v
+docker compose up -d --wait
+uv run --env-file .env python scripts/register_connector.py     # bắt buộc chạy trước simulator
+docker compose run --rm simulator --preset smoke --speed 120    # terminal 1, khoảng 12 phút
+```
+
+Trong lúc simulator chạy:
+
+- **Terminal 2:** `docker compose logs -f lake-sink`; khoảng 30 giây lại có một dòng "flushed ...".
+- **Terminal 3 / Airflow UI:** DAG `smt_pipeline` tự chạy mỗi 5 phút (nhớ `airflow dags unpause smt_pipeline` ngay sau `register_connector.py`). Sau mỗi run, số board trong Gold tăng dần; chạy truy vấn ở A9 để xem offset liền mạch tăng theo.
+- **Run đầu tiên sau khi dữ liệu vượt h8** (khoảng phút thứ 4 ở `--speed 120`): `spc_limits` có dữ liệu, `baseline_n = 240`, và từ đó không đổi (`_computed_at` giữ nguyên).
+- **Khoảng phút thứ 6** (sau h12): các điểm của SMT-03 bắt đầu bật `rule_1`.
+- **Khi xong:** 1440 board, 237.600 dòng telemetry, SMT-03 trong h12-18 có peak 252.5 °C và TAL 73.7 s. Chạy thêm `scripts/check_lake.py`, rồi trigger một run cuối để chắc chắn mọi file đã vào Bronze.
+
+Trước Step 7 có một race: limit được chốt ngay khi một board MES vượt h8, trong khi telemetry của vài board cuối baseline có thể chưa vào Bronze. Từ Step 7, điều kiện offset liền mạch (A9) chặn trường hợp này.

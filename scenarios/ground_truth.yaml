@@ -1,0 +1,21 @@
+# GROUND TRUTH. Read only by tests and verification scripts.
+# Never load into a database, the dashboard or an LLM prompt.
+baseline: {start_h: 0, end_h: 8}
+
+injected_faults:  # Phase 1: none
+  duplicate_telemetry: 0
+  late_qc: 0
+  nulls: 0
+
+scenarios:
+  - id: S1
+    affected_lines: [SMT-03]
+    control_lines: [SMT-02]
+    windows:
+      smoke: {start_h: 12, end_h: 18}
+      full: {start_h: 30, end_h: 38}
+    true_cause: Recipe peak setpoint on SMT-03 raised from 245 to 252 C, later reverted
+    true_cause_category: recipe
+    distractor: A new solder paste batch starts on both lines 15 minutes before the window
+    distractor_category: material
+    affected_metrics: [peak_temp_c, tal_s, defect_rate]

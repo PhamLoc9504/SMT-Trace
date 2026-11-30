@@ -57,6 +57,8 @@ is_delete    BOOLEAN DEFAULT false
 | `recipe` | `recipe_code` (`RCP-X72-SMT03`) | `line_code`, `product_code`, `recipe_version`, `peak_setpoint_c`, `soak_setpoint_c`, `conveyor_speed_cm_min`, `changed_by`, `effective_at_utc` |
 | `maintenance_log` | `maintenance_code` (`MNT-SMT02-0001`) | `line_code`, `equipment_code`, `event_type`, `description`, `started_at_utc`, `ended_at_utc`, `recorded_at_utc` |
 
+- DDL lives in `docker/postgres-oltp/init.sql` (runs on an empty volume only). Column types: business times `TIMESTAMP` (no time zone), setpoints and speed `NUMERIC(6,2)`, `void_pct NUMERIC(5,2)`, `recipe_version INT`, `recipe_id`/`material_batch_id`/`board_id` `UUID`, everything else `TEXT`. Nullable business columns: `supplier`, `defect_code`, `void_pct`, `changed_by`, `description`, `ended_at_utc`.
+- Repository: `src/smt_trace/simulator/repository.py` (`insert_row`, `update_row`, `soft_delete`, `check_references`). It rejects audit columns supplied by the caller.
 - Logical references (no FK): `mes_production.recipe_id` → `recipe.id`, `mes_production.material_batch_id` → `erp_material_batch.id`, `qc_inspection.board_id` → `mes_production.id`.
 - Lines (`SMT-02`, `SMT-03`) and the product (`PCB-X72`) have no OLTP table; they are referenced by code.
 - `recipe` holds one current row per line and product. A change updates it in place, increments `recipe_version` and sets `effective_at_utc`.
@@ -71,56 +73,80 @@ is_delete    BOOLEAN DEFAULT false
 
 `event_id` is `<board_code>-<sample_seq>`, so a duplicate is identical. One sample every 2 simulated seconds. Telemetry is not an OLTP table and has no audit columns.
 
+## Lake files (`s3://smt-lake/`)
+
+Parquet with the raw messages, one row per Kafka message: `kafka_topic`, `kafka_partition`, `kafka_offset`, `kafka_timestamp_ms`, `key`, `value`. `value` is the JSON string as received: a Debezium envelope (`before`, `after`, `op`, `source.lsn`, ...) for CDC, the telemetry message otherwise. Bronze loads `value` into `payload` and the Kafka columns into `_kafka_*`. Key layout and partition columns: [architecture.md](architecture.md#lake-sink).
+
 ## Bronze (schema `bronze`)
 
-One table per source: 5 CDC tables and `telemetry`.
+Built (Step 5): `src/smt_trace/loader/bronze.py`, run with `python -m smt_trace.loader`.
 
-| Column | Meaning |
-|---|---|
-| `payload` | `jsonb`, the message as received (includes the source audit fields, unparsed) |
-| `_file_key` | lake object it came from |
-| `_kafka_topic`, `_kafka_partition`, `_kafka_offset` | origin |
-| `_loaded_at` | load time, `DEFAULT now()` |
+One table per lake source, named like the lake prefix: `mes_production`, `qc_inspection`, `recipe`, `erp_material_batch`, `maintenance_log`, `telemetry`. The loader owns the DDL and runs `CREATE ... IF NOT EXISTS` at the start of every run, so no init script or volume reset is needed. The schema name is a parameter (default `bronze`); integration tests use a throwaway `bronze_it_<hex>` schema.
 
-`bronze.load_manifest`: `file_key` (primary key), `row_count`, `loaded_at`.
+| Column | Type | Meaning |
+|---|---|---|
+| `payload` | `jsonb NOT NULL` | the message as received (includes the source audit fields, unparsed) |
+| `_file_key` | `text NOT NULL` | lake object it came from; btree index `<table>_file_key_idx` |
+| `_kafka_topic`, `_kafka_partition`, `_kafka_offset` | `text`, `int`, `bigint`, `NOT NULL` | origin |
+| `_loaded_at` | `timestamptz NOT NULL DEFAULT now()` | load time |
 
-**Idempotent load**, one transaction per file (`UnitOfWork`):
+- No primary or unique key on the Kafka origin: at-least-once delivery can put the same offset into two files; Silver deduplicates. No foreign keys.
+- The lake's `key` and `kafka_timestamp_ms` columns are not loaded; the lake keeps them.
 
-1. Skip the file if it is in the manifest.
+`bronze.load_manifest`: `file_key text PRIMARY KEY`, `source text NOT NULL`, `row_count int NOT NULL`, `loaded_at timestamptz NOT NULL DEFAULT now()`.
+
+**Idempotent load.** List the bucket under the 6 source prefixes only, subtract the manifest, load the rest in sorted key order. One transaction per file (`UnitOfWork`), after downloading and reading the Parquet outside it:
+
+1. Skip the file if it is in the manifest (re-checked inside the transaction).
 2. `DELETE` bronze rows with this `_file_key`.
-3. `COPY ... FROM STDIN` with psycopg 3 (`cursor.copy`).
-4. Insert the manifest row.
+3. `COPY ... FROM STDIN` with psycopg 3 (`cursor.copy`, `write_row`).
+4. Insert the manifest row. A concurrent second loader would hit its primary key and roll back.
+
+- A failed file returns `success=False` and stops the run; files loaded before it stay committed.
+- **Reprocess** a file by deleting its manifest row and running again. Step 2 makes the reload exact, with no duplicates.
+- Verified on the `smoke` lake: 99 files, `mes_production` 1440, `qc_inspection` 1440, `recipe` 4, `erp_material_batch` 13, `maintenance_log` 4, `telemetry` 237,600 rows (manifest sum 240,501); a rerun loads 0 files.
 
 ## Silver (schema `silver`)
 
-- Typed columns; business times converted to UTC.
-- Warehouse metadata: `_source_lsn` (CDC) and `_loaded_at`. Source audit columns are **not** carried over.
-- **CDC models** keep the full change history. Deduplicate on `id` + `lsn`. Current state is the latest `lsn` per `id`.
-- **Telemetry** deduplicates on `event_id`, keeping the earliest `_kafka_offset`.
-- Nulls are kept and flagged, never filled with invented values.
-- Duplicate counts are retained for the data quality mart.
-
-### Soft delete
-
-- History models expose `is_deleted = coalesce(is_delete, false)`.
-- Current-state models and facts exclude ids whose latest change is deleted. If un-deleted later, the row returns.
-- A hard delete event (`op = 'd'`) is a rule violation; a dbt test fails on it.
-- The simulator does not need to delete anything; cover this logic with test fixtures.
-
-## Gold (schema `gold`)
+Built (Step 6) in `dbt/models/silver/`, all materialized as tables:
 
 | Model | Grain |
 |---|---|
-| `dim_line`, `dim_product`, `dim_date` | one row per member (seeds) |
-| `dim_recipe` (SCD2) | recipe per validity interval |
-| `dim_material_batch` (SCD2) | batch per validity interval (tracks `status`) |
-| `fct_board_reflow` | one board: metrics, recipe version key, batch version key, missing-sample flag |
-| `fct_qc_inspection` | one inspection, with lateness in simulated minutes |
-| `spc_limits` | line, product, metric |
-| `spc_points` | board, metric, with rule flags |
-| `mart_capability` | line, product, metric, recipe version |
-| `mart_data_quality` | source and check |
-| `mart_incident_evidence` | one evidence item (Phase 3) |
+| `stg_<table>_history` (5: `mes_production`, `qc_inspection`, `recipe`, `erp_material_batch`, `maintenance_log`) | one distinct change (`id`, `_source_lsn`) |
+| `stg_<table>` (5) | current state: latest change per `id`, deleted excluded |
+| `stg_telemetry` | one sample (`event_id`) |
+| `int_board_thermal_metrics` | one board with telemetry ([metrics](spc-and-evidence.md#board-metrics-fct_board_reflow)) |
+| `int_lake_offset_prefix` | one Bronze source (`mes_production`, `telemetry`) and Kafka partition: `last_contiguous_offset` (every offset from 0 to it is loaded), `max_loaded_offset`, `loaded_offsets`. Computed from Bronze, because Silver dedup removes offsets. Gates the `spc_limits` freeze |
+
+- Typed columns; business times converted to UTC by the one macro `dbt/macros/business_time.sql` (`business_ts(expr, 'utc' | 'local')`, integer-microsecond arithmetic, `Asia/Singapore` for `local`). Telemetry casts `sample_ts_utc` directly.
+- Warehouse metadata: `_source_lsn` (CDC) and `_loaded_at`. `stg_mes_production_history` and `stg_telemetry` also keep `_kafka_partition` and `_kafka_offset` of the kept copy, for the offset-prefix gate. Source audit columns are **not** carried over.
+- **CDC models** keep the full change history (macro `cdc_changes`). The row image is `after`, or `before` for `op = 'd'`. Deduplicate on `id` + `lsn`, keeping the lowest `_kafka_offset`. Current state is the latest `lsn` per `id` (macro `latest_change`).
+- **Telemetry** deduplicates on `event_id`, keeping the earliest `_kafka_offset`.
+- Nulls are kept and flagged, never filled with invented values.
+- Duplicate counts for the data quality mart: Phase 2.
+
+### Soft delete
+
+- History models expose `is_deleted = coalesce(is_delete, false) or op = 'd'`, so a hard delete also leaves current state (and the `no_hard_deletes` test still fails on it).
+- Current-state models and facts exclude ids whose latest change is deleted. If un-deleted later, the row returns.
+- A hard delete event (`op = 'd'`) is a rule violation; a dbt test fails on it.
+- The simulator does not need to delete anything; this logic is covered by dbt unit-test fixtures (`current_state_excludes_deleted_and_restores_undeleted`, `scd2_closes_on_soft_delete_and_drops_zero_length`).
+
+## Gold (schema `gold`)
+
+| Model | Grain | Status |
+|---|---|---|
+| `dim_line`, `dim_product` | one row per member (seeds) | built |
+| `dim_date` | one row per date | deferred until something uses it |
+| `dim_recipe` (SCD2) | recipe per validity interval | built |
+| `dim_material_batch` (SCD2) | batch per validity interval (tracks `status`) | built |
+| `fct_board_reflow` | one board: metrics, recipe and batch version keys, `is_reliable` | built (full table) |
+| `fct_qc_inspection` | one inspection, with lateness in simulated minutes | built (full table) |
+| `spc_limits` | line, product, metric (frozen, insert-only incremental) | built |
+| `spc_points` | board, metric, with rule flags | built |
+| `mart_capability` | line, product, metric, recipe version | Step 8 |
+| `mart_data_quality` | source and check | Phase 2 |
+| `mart_incident_evidence` | one evidence item | Phase 3 |
 
 Gold models carry both the `id` (joins) and the business code (display).
 
@@ -136,10 +162,11 @@ valid_to_utc   = lead(business_time) over (partition by id order by lsn)
 
 - Compute `lead()` over **all** changes, then drop deleted rows. A soft delete therefore closes the previous version.
 - `is_current` means `valid_to_utc is null`.
-- Version key: hash of `id` and `lsn`.
+- Version key: `md5(id || '|' || lsn)` (`recipe_version_key`, `batch_version_key`).
 - Drop zero-length intervals (two changes with the same simulated time).
 - Facts join on `id` with `reflow_start_utc >= valid_from_utc and (valid_to_utc is null or reflow_start_utc < valid_to_utc)`.
-- dbt tests: no overlapping intervals, at most one current row per `id`, every board matches exactly one version.
+- dbt tests: no overlapping intervals (`scd2_no_overlap`), at most one current row per `id` (`at_most_one_current`), every board matches exactly one version (`tests/assert_board_matches_one_*_version.sql`).
+- Verified on `smoke`: `SMT-03` v1 h0-12 (245), v2 h12-18 (252), v3 h18-open (245); `SMT-02` v1 only; 13 batch versions; all 1440 boards match one recipe and one batch version.
 
 ### Incremental and late data
 
@@ -152,12 +179,12 @@ valid_to_utc   = lead(business_time) over (partition by id order by lsn)
 
 ### Seeds
 
-`dim_line`, `dim_product`, `dim_date`, `spec_limits` (product, metric, LSL, USL), `spc_baseline` (line, product, start, end).
+In `dbt/seeds/`, loaded into `gold`: `dim_line`, `dim_product`, `spec_limits` (product, metric, LSL, USL, unit; ramp rate has USL only), `spc_baseline` (line, product, start, end: h0-8 for both presets).
 
 ## Integrity checks
 
-- dbt tests: `not_null` and `unique` on keys and business codes, `relationships` for every logical reference, accepted values for statuses and results, SCD2 overlap, dedup effectiveness, no hard-delete events.
-- **Schema check:** fails **only** if a `FOREIGN KEY` exists in a project schema (OLTP `public`; DWH `bronze`, `silver`, `gold`). Airflow's metadata database is not checked.
+- dbt tests (`dbt build` runs 160 nodes: seeds, models, data tests, 7 unit tests): `not_null` and `unique` on keys and business codes, `relationships` for every logical reference (telemetry → MES is the singular test `assert_telemetry_has_mes_board`, scoped to the MES complete-through watermark, because while streaming telemetry can land before its MES row), accepted values for statuses, results, `op` and metric names, SCD2 overlap and single current version, dedup effectiveness (`unique_combination` on `id`, `_source_lsn`), no hard-delete events. Custom generic tests live in `dbt/tests/generic/`; no dbt packages are used.
+- **Schema check** (`scripts/check_schema.py`, `smt_trace.common.schema_check`): fails **only** if a `FOREIGN KEY` exists in a project schema (OLTP `public`; DWH `bronze`, `silver`, `gold`). Airflow's metadata database is not checked.
 
 ```sql
 select conrelid::regclass, conname

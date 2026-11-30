@@ -1,0 +1,255 @@
+name: smt-trace
+
+# Infrastructure memory limits total 6528 MiB, plus 256 MiB for the simulator and
+# 256 MiB for lake-sink; 256 MiB is reserved for the dashboard (7296 MiB in all).
+# All host ports are bound to 127.0.0.1 only.
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres-oltp:
+    <<: *restart
+    image: postgres:16.16-alpine
+    mem_limit: 384m
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=4
+      - -c
+      - max_wal_senders=4
+    environment:
+      POSTGRES_USER: ${POSTGRES_OLTP_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_OLTP_PASSWORD:?set in .env}
+      POSTGRES_DB: ${POSTGRES_OLTP_DB:?set in .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - oltp-data:/var/lib/postgresql/data
+      - ./docker/postgres-oltp/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # -h forces TCP, so the temporary server used during first-time init does not count.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  postgres-dwh:
+    <<: *restart
+    image: postgres:16.16-alpine
+    mem_limit: 1024m
+    command: ["postgres", "-c", "shared_buffers=256MB"]
+    shm_size: 256m
+    environment:
+      POSTGRES_USER: ${POSTGRES_DWH_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_DWH_PASSWORD:?set in .env}
+      POSTGRES_DB: ${POSTGRES_DWH_DB:?set in .env}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?set in .env}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - dwh-data:/var/lib/postgresql/data
+      - ./docker/postgres-dwh/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  kafka:
+    <<: *restart
+    image: apache/kafka:4.3.2
+    mem_limit: 1024m
+    environment:
+      CLUSTER_ID: c210LXRyYWNlLWNsdXN0ZQ
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:19093
+      KAFKA_LISTENERS: INTERNAL://:19092,CONTROLLER://:19093,HOST://:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,HOST://127.0.0.1:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      # The CLI starts its own JVM inside the same memory limit, so keep its heap small.
+      test:
+        - CMD-SHELL
+        - KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:19092 --list
+      interval: 15s
+      timeout: 20s
+      retries: 10
+      start_period: 20s
+
+  connect:
+    <<: *restart
+    image: quay.io/debezium/connect:3.7.1.Final
+    mem_limit: 1024m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres-oltp:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:19092
+      GROUP_ID: smt-connect
+      CONFIG_STORAGE_TOPIC: connect-configs
+      OFFSET_STORAGE_TOPIC: connect-offsets
+      STATUS_STORAGE_TOPIC: connect-status
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      HEAP_OPTS: -Xms256m -Xmx512m
+    ports:
+      - "127.0.0.1:8083:8083"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/connectors"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  rustfs:
+    <<: *restart
+    image: rustfs/rustfs:1.0.6
+    mem_limit: 512m
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?set in .env}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?set in .env}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  airflow:
+    <<: *restart
+    # apache/airflow:3.3.2-python3.12 plus dbt Core in its own venv (docker/airflow/Dockerfile).
+    # Build context is the repository root, so the image can install src/ (the Bronze loader).
+    build:
+      context: .
+      dockerfile: docker/airflow/Dockerfile
+    image: smt-trace/airflow:0.1.0
+    mem_limit: 2560m
+    # Single-container mode for local development; every Airflow process runs inside it.
+    command: standalone
+    depends_on:
+      postgres-dwh:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: >-
+        postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?set in .env}@postgres-dwh:5432/airflow
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?set in .env}
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__PARALLELISM: 4
+      AIRFLOW__API__WORKERS: 1
+      # No login screen. Acceptable only because the port is bound to 127.0.0.1.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+      # Warehouse connection for dbt (dbt/profiles.yml) and the Bronze loader.
+      POSTGRES_DWH_HOST: postgres-dwh
+      POSTGRES_DWH_PORT: "5432"
+      POSTGRES_DWH_USER: ${POSTGRES_DWH_USER:?set in .env}
+      POSTGRES_DWH_PASSWORD: ${POSTGRES_DWH_PASSWORD:?set in .env}
+      POSTGRES_DWH_DB: ${POSTGRES_DWH_DB:?set in .env}
+      DBT_PROJECT_DIR: /opt/airflow/dbt
+      DBT_PROFILES_DIR: /opt/airflow/dbt
+      # The project is mounted read-only; dbt writes its artifacts under /tmp.
+      DBT_TARGET_PATH: /tmp/dbt/target
+      DBT_LOG_PATH: /tmp/dbt/logs
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+      # Lake access for the Bronze loader (task load_bronze).
+      S3_ENDPOINT_URL: http://rustfs:9000
+      S3_BUCKET: ${S3_BUCKET:-smt-lake}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?set in .env}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?set in .env}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./dbt:/opt/airflow/dbt:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  # Kafka (5 CDC topics + telemetry) -> Parquet in s3://smt-lake/. Commits offsets after upload.
+  lake-sink:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: docker/lake-sink/Dockerfile
+    image: smt-trace/lake-sink:0.1.0
+    mem_limit: 256m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      S3_ENDPOINT_URL: http://rustfs:9000
+      S3_BUCKET: ${S3_BUCKET:-smt-lake}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?set in .env}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?set in .env}
+    healthcheck:
+      # The consumer loop touches this file every second.
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/lake-sink.alive -mmin -1)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
+
+  # One-shot tool: `docker compose run --rm simulator --preset smoke`. Not started by `up`.
+  simulator:
+    build:
+      context: .
+      dockerfile: docker/simulator/Dockerfile
+    image: smt-trace/simulator:0.1.0
+    profiles: ["tools"]
+    mem_limit: 256m
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres-oltp:
+        condition: service_healthy
+    environment:
+      POSTGRES_OLTP_HOST: postgres-oltp
+      POSTGRES_OLTP_PORT: "5432"
+      POSTGRES_OLTP_USER: ${POSTGRES_OLTP_USER:?set in .env}
+      POSTGRES_OLTP_PASSWORD: ${POSTGRES_OLTP_PASSWORD:?set in .env}
+      POSTGRES_OLTP_DB: ${POSTGRES_OLTP_DB:?set in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+
+volumes:
+  oltp-data:
+  dwh-data:
+  kafka-data:
+  rustfs-data:
