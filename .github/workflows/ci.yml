@@ -1,0 +1,94 @@
+# Light CI: lint, unit tests, and the warehouse contract on empty databases.
+# No Kafka, RustFS, Airflow or simulator here; the full pipeline is checked locally by
+# scripts/smoke_e2e.py. The two Postgres service containers are throwaway, so their password
+# is not a secret.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      oltp:
+        image: postgres:16.16-alpine
+        env:
+          POSTGRES_USER: oltp
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: oltp
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U oltp -d oltp"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      dwh:
+        image: postgres:16.16-alpine
+        env:
+          POSTGRES_USER: dwh
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: dwh
+        ports: ["5434:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dwh -d dwh"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # Host defaults in config.py and dbt/profiles.yml already point at 127.0.0.1:5433/5434.
+      POSTGRES_OLTP_PASSWORD: ci
+      POSTGRES_DWH_PASSWORD: ci
+      DBT_PROJECT_DIR: dbt
+      DBT_PROFILES_DIR: dbt
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          version: "0.13.10"
+          python-version: "3.12"
+
+      - name: Install dependencies (dev, which includes the dashboard group)
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Unit tests (no stack)
+        run: uv run pytest -m "not integration"
+
+      - name: OLTP schema from init.sql
+        env:
+          PGPASSWORD: ci
+        run: psql -h 127.0.0.1 -p 5433 -U oltp -d oltp -v ON_ERROR_STOP=1 -f docker/postgres-oltp/init.sql
+
+      - name: Bronze tables (the loader's own DDL)
+        run: |
+          uv run python - <<'EOF'
+          from smt_trace.common.config import dwh_dsn
+          from smt_trace.common.uow import UnitOfWork
+          from smt_trace.loader.bronze import ensure_schema
+
+          with UnitOfWork(dwh_dsn()) as uow:
+              ensure_schema(uow, "bronze")
+          EOF
+
+      - name: dbt in its own venv, pinned like the Airflow image
+        run: |
+          uv venv .dbt-venv --python 3.12
+          uv pip install --python .dbt-venv --no-deps -r docker/airflow/dbt-requirements.txt
+
+      - name: dbt build on empty Bronze (seeds, models, data tests, unit tests)
+        run: .dbt-venv/bin/dbt build
+
+      - name: Every model, source, seed and column is documented
+        run: |
+          .dbt-venv/bin/dbt docs generate
+          uv run python scripts/build_dbt_docs.py
+
+      - name: No FOREIGN KEY in OLTP or DWH
+        run: uv run python scripts/check_schema.py

@@ -16,7 +16,7 @@ product `PCB-X72` with SAC305 solder paste.
 
 - **Bronze** (`bronze`): one table per lake source, one row per Kafka message, unparsed.
 - **Silver** (`silver`): `stg_<table>_history` keeps every distinct CDC change; `stg_<table>` is the current state; `stg_telemetry` is one row per sample; `int_board_thermal_metrics` is one row per board.
-- **Gold** (`gold`): `dim_recipe` and `dim_material_batch` (SCD2), `fct_board_reflow`, `fct_qc_inspection`, `spc_limits`, `spc_points`, plus seeds `dim_line`, `dim_product`, `spec_limits`, `spc_baseline`.
+- **Gold** (`gold`): `dim_recipe` and `dim_material_batch` (SCD2), `fct_board_reflow`, `fct_qc_inspection`, `fct_maintenance_event`, `spc_limits`, `spc_points`, `mart_capability` (Cp/Cpk per line, metric and recipe window), plus seeds `dim_line`, `dim_product`, `spec_limits`, `spc_baseline`.
 
 ## Rules worth knowing
 
@@ -295,4 +295,35 @@ Upper control limit: `center + 3 * sigma`.
 
 {% docs col_lcl %}
 Lower control limit: `center - 3 * sigma`.
+{% enddocs %}
+
+
+{# Capability (mart_capability) #}
+
+{% docs col_window_seq %}
+Recipe window number per product, 1 = earliest. A new window starts at every recipe change of the product on any line (`dim_recipe.valid_from_utc`), so all lines share the same windows.
+{% enddocs %}
+
+{% docs col_window_start_utc %}
+Start of the recipe window, simulated UTC (inclusive).
+{% enddocs %}
+
+{% docs col_window_end_utc %}
+End of the recipe window, simulated UTC (exclusive); null while the window is still open.
+{% enddocs %}
+
+{% docs col_cp %}
+Potential capability `(USL - LSL) / (6 * sigma)`, 3 decimals. Null for a one-sided metric or below the minimum sample size.
+{% enddocs %}
+
+{% docs col_cpu %}
+Upper capability `(USL - mean) / (3 * sigma)`, 3 decimals. Negative when the mean is above the USL.
+{% enddocs %}
+
+{% docs col_cpl %}
+Lower capability `(mean - LSL) / (3 * sigma)`, 3 decimals. Null for a one-sided metric.
+{% enddocs %}
+
+{% docs col_cpk %}
+Actual capability `min(Cpu, Cpl)` (Cpu alone for a one-sided metric), 3 decimals. Null below the minimum sample size. Spec limits are illustrative, not mandated by IPC-7530.
 {% enddocs %}

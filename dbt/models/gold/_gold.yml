@@ -339,6 +339,124 @@ models:
       - name: is_signal
         description: True when any of `rule_1` to `rule_4` is true.
 
+  - name: fct_maintenance_event
+    description: >
+      One row per current maintenance event (latest change, soft-deleted excluded), in simulated
+      UTC. A Gold copy of `stg_maintenance_log`, so the dashboard reads Gold only.
+    columns:
+      - name: maintenance_id
+        description: UUID of the maintenance event.
+        data_tests: [unique, not_null]
+      - name: maintenance_code
+        description: "{{ doc('col_maintenance_code') }}"
+        data_tests: [unique, not_null]
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: equipment_code
+        description: "{{ doc('col_equipment_code') }}"
+      - name: event_type
+        description: "{{ doc('col_event_type') }}"
+      - name: description
+        description: "{{ doc('col_description') }}"
+      - name: started_at_utc
+        description: "{{ doc('col_started_at_utc') }}"
+        data_tests: [not_null]
+      - name: ended_at_utc
+        description: "{{ doc('col_ended_at_utc') }}"
+      - name: recorded_at_utc
+        description: "{{ doc('col_recorded_at_utc') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: mart_capability
+    description: >
+      Process capability (Cp, Cpu, Cpl, Cpk) per line, product, metric and recipe window,
+      reliable boards only. Windows come from the data: every recipe change of the product on any
+      line (`dim_recipe.valid_from_utc`) starts a new window, and every line is measured in every
+      window, so a line without a change is the time-aligned control. `sigma` is within-window
+      (mean moving range / 1.128). Indices are null below `capability_min_n` points (25,
+      proposed). One-sided metrics (no LSL) report Cpk = Cpu only. Spec limits are illustrative.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [line_code, product_code, metric_name, window_seq]
+    columns:
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_code
+      - name: metric_name
+        description: "{{ doc('col_metric_name') }}"
+        data_tests: *metric_values
+      - name: window_seq
+        description: "{{ doc('col_window_seq') }}"
+        data_tests: [not_null]
+      - name: window_start_utc
+        description: "{{ doc('col_window_start_utc') }}"
+        data_tests: [not_null]
+      - name: window_end_utc
+        description: "{{ doc('col_window_end_utc') }}"
+      - name: recipe_version_key
+        description: Recipe version the line runs in this window (`dim_recipe`).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_recipe')
+                field: recipe_version_key
+      - name: recipe_code
+        description: "{{ doc('col_recipe_code') }}"
+      - name: recipe_version
+        description: "{{ doc('col_recipe_version') }}"
+      - name: peak_setpoint_c
+        description: "{{ doc('col_peak_setpoint_c') }}"
+      - name: sample_n
+        description: Number of points (reliable boards with a value) in the window.
+        data_tests: [not_null]
+      - name: mean
+        description: Mean of the metric in the window.
+        data_tests: [not_null]
+      - name: sigma
+        description: >
+          Within-window sigma: mean moving range / 1.128, the moving range ordered by
+          `reflow_start_utc` and restarting in each window. Null for a single point.
+      - name: min_value
+        description: Smallest value in the window.
+      - name: max_value
+        description: Largest value in the window.
+      - name: lsl
+        description: Lower spec limit from `spec_limits` (null for a one-sided metric).
+      - name: usl
+        description: Upper spec limit from `spec_limits`.
+      - name: unit
+        description: Unit of the metric (`C`, `s`, `C/s`).
+      - name: cp
+        description: "{{ doc('col_cp') }}"
+      - name: cpu
+        description: "{{ doc('col_cpu') }}"
+      - name: cpl
+        description: "{{ doc('col_cpl') }}"
+      - name: cpk
+        description: "{{ doc('col_cpk') }}"
+
 unit_tests:
   - name: scd2_closes_on_soft_delete_and_drops_zero_length
     description: >
@@ -427,3 +545,73 @@ unit_tests:
     expect:
       rows:
         - {line_code: SMT-02, metric_name: peak_temp_c, baseline_n: 3, center: 245, mr_bar: 1.5}
+
+  - name: capability_splits_windows_at_any_recipe_change
+    description: >
+      SMT-03 changes recipe at 12:00, so both lines get windows 1 (00:00-12:00) and 2 (12:00-open).
+      Every window holds 3 points with moving ranges 1 and 2 (sigma = 1.5 / 1.128), so
+      Cp = 15 * 1.128 / 9 = 1.88. SMT-03 window 2 has mean 253, above USL 250: Cpk = -0.752. The
+      unreliable 300 degC board is ignored.
+    model: mart_capability
+    overrides:
+      vars:
+        capability_min_n: 3
+    given:
+      - input: ref('dim_recipe')
+        rows:
+          - {recipe_version_key: k2, recipe_code: RCP-2, line_code: SMT-02, product_code: PCB-X72, recipe_version: 1, peak_setpoint_c: 245, valid_from_utc: "2026-01-05 00:00:00+00", valid_to_utc: null}
+          - {recipe_version_key: k31, recipe_code: RCP-3, line_code: SMT-03, product_code: PCB-X72, recipe_version: 1, peak_setpoint_c: 245, valid_from_utc: "2026-01-05 00:00:00+00", valid_to_utc: "2026-01-05 12:00:00+00"}
+          - {recipe_version_key: k32, recipe_code: RCP-3, line_code: SMT-03, product_code: PCB-X72, recipe_version: 2, peak_setpoint_c: 252, valid_from_utc: "2026-01-05 12:00:00+00", valid_to_utc: null}
+      - input: ref('spec_limits')
+        rows:
+          - {product_code: PCB-X72, metric_name: peak_temp_c, lsl: 235, usl: 250, unit: C}
+      - input: ref('fct_board_reflow')
+        rows:
+          - {board_code: A1, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 01:00:00+00", peak_temp_c: 245, is_reliable: true}
+          - {board_code: A2, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 02:00:00+00", peak_temp_c: 246, is_reliable: true}
+          - {board_code: A3, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 03:00:00+00", peak_temp_c: 244, is_reliable: true}
+          - {board_code: A4, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 13:00:00+00", peak_temp_c: 244, is_reliable: true}
+          - {board_code: A5, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 14:00:00+00", peak_temp_c: 246, is_reliable: true}
+          - {board_code: A6, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 15:00:00+00", peak_temp_c: 245, is_reliable: true}
+          - {board_code: B1, line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 01:00:00+00", peak_temp_c: 244, is_reliable: true}
+          - {board_code: B2, line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 02:00:00+00", peak_temp_c: 246, is_reliable: true}
+          - {board_code: B3, line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 03:00:00+00", peak_temp_c: 245, is_reliable: true}
+          - {board_code: B4, line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 04:00:00+00", peak_temp_c: 300, is_reliable: false}
+          - {board_code: B5, line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 13:00:00+00", peak_temp_c: 252, is_reliable: true}
+          - {board_code: B6, line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 14:00:00+00", peak_temp_c: 254, is_reliable: true}
+          - {board_code: B7, line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 15:00:00+00", peak_temp_c: 253, is_reliable: true}
+    expect:
+      rows:
+        - {line_code: SMT-02, metric_name: peak_temp_c, window_seq: 1, recipe_version: 1, sample_n: 3, mean: 245, cp: 1.88, cpk: 1.253}
+        - {line_code: SMT-02, metric_name: peak_temp_c, window_seq: 2, recipe_version: 1, sample_n: 3, mean: 245, cp: 1.88, cpk: 1.253}
+        - {line_code: SMT-03, metric_name: peak_temp_c, window_seq: 1, recipe_version: 1, sample_n: 3, mean: 245, cp: 1.88, cpk: 1.253}
+        - {line_code: SMT-03, metric_name: peak_temp_c, window_seq: 2, recipe_version: 2, sample_n: 3, mean: 253, cp: 1.88, cpk: -0.752}
+
+  - name: capability_one_sided_and_small_sample
+    description: >
+      Ramp rate has a USL only (3.0). SMT-02 has 3 points (1.0, 2.0, 1.5; sigma = 0.75 / 1.128):
+      Cp and Cpl stay null, Cpk = Cpu = 1.5 * 1.128 / 2.25 = 0.752. SMT-03 has 2 points, below
+      the minimum of 3, so every index is null while sample_n and mean are still reported.
+    model: mart_capability
+    overrides:
+      vars:
+        capability_min_n: 3
+    given:
+      - input: ref('dim_recipe')
+        rows:
+          - {recipe_version_key: k2, recipe_code: RCP-2, line_code: SMT-02, product_code: PCB-X72, recipe_version: 1, valid_from_utc: "2026-01-05 00:00:00+00", valid_to_utc: null}
+          - {recipe_version_key: k3, recipe_code: RCP-3, line_code: SMT-03, product_code: PCB-X72, recipe_version: 1, valid_from_utc: "2026-01-05 00:00:00+00", valid_to_utc: null}
+      - input: ref('spec_limits')
+        rows:
+          - {product_code: PCB-X72, metric_name: ramp_rate_c_per_s, lsl: null, usl: 3.0, unit: C/s}
+      - input: ref('fct_board_reflow')
+        rows:
+          - {board_code: A1, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 01:00:00+00", ramp_rate_c_per_s: 1.0, is_reliable: true}
+          - {board_code: A2, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 02:00:00+00", ramp_rate_c_per_s: 2.0, is_reliable: true}
+          - {board_code: A3, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 03:00:00+00", ramp_rate_c_per_s: 1.5, is_reliable: true}
+          - {board_code: B1, line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 01:00:00+00", ramp_rate_c_per_s: 1.0, is_reliable: true}
+          - {board_code: B2, line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 02:00:00+00", ramp_rate_c_per_s: 2.0, is_reliable: true}
+    expect:
+      rows:
+        - {line_code: SMT-02, metric_name: ramp_rate_c_per_s, window_seq: 1, sample_n: 3, mean: 1.5, cp: null, cpu: 0.752, cpl: null, cpk: 0.752}
+        - {line_code: SMT-03, metric_name: ramp_rate_c_per_s, window_seq: 1, sample_n: 2, mean: 1.5, cp: null, cpu: null, cpl: null, cpk: null}

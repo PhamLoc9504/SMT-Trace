@@ -1,7 +1,7 @@
 name: smt-trace
 
-# Infrastructure memory limits total 6528 MiB, plus 256 MiB for the simulator and
-# 256 MiB for lake-sink; 256 MiB is reserved for the dashboard (7296 MiB in all).
+# Infrastructure memory limits total 6528 MiB, plus 256 MiB each for the simulator, lake-sink
+# and the dashboard (7296 MiB in all).
 # All host ports are bound to 127.0.0.1 only.
 
 x-restart: &restart
@@ -247,6 +247,37 @@ services:
       POSTGRES_OLTP_PASSWORD: ${POSTGRES_OLTP_PASSWORD:?set in .env}
       POSTGRES_OLTP_DB: ${POSTGRES_OLTP_DB:?set in .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+
+  # Streamlit dashboard, reads the gold schema only: http://127.0.0.1:8501
+  dashboard:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: docker/dashboard/Dockerfile
+    image: smt-trace/dashboard:0.1.0
+    mem_limit: 256m
+    depends_on:
+      postgres-dwh:
+        condition: service_healthy
+    environment:
+      POSTGRES_DWH_HOST: postgres-dwh
+      POSTGRES_DWH_PORT: "5432"
+      POSTGRES_DWH_USER: ${POSTGRES_DWH_USER:?set in .env}
+      POSTGRES_DWH_PASSWORD: ${POSTGRES_DWH_PASSWORD:?set in .env}
+      POSTGRES_DWH_DB: ${POSTGRES_DWH_DB:?set in .env}
+    ports:
+      - "127.0.0.1:8501:8501"
+    healthcheck:
+      # The slim image has no curl.
+      test:
+        - CMD
+        - /app/.venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=4)"
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
 
 volumes:
   oltp-data:

@@ -1,6 +1,6 @@
 # Walkthrough: tự kiểm tra và theo dõi dữ liệu qua từng tầng
 
-Status: đúng với Phase 1 Step 7 (đã có CDC, lake, Bronze, dbt Silver/Gold và DAG Airflow `smt_pipeline`; chưa có dashboard). Cập nhật khi Step 8 xong.
+Status: đúng với Phase 1 đã hoàn tất (CDC, lake, Bronze, dbt Silver/Gold, DAG Airflow `smt_pipeline`, `mart_capability`, dashboard Streamlit ở A10, kiểm tra end-to-end `smoke_e2e.py` và CI ở Phần D).
 
 Luồng dữ liệu:
 
@@ -25,6 +25,7 @@ Lưu ý: chạy bằng **PowerShell**; dùng `127.0.0.1`, không dùng `localhos
 
 - RustFS console: http://127.0.0.1:9001 (đăng nhập bằng `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` trong `.env`).
 - Airflow: http://127.0.0.1:8080 → DAG `smt_pipeline` (hai task `load_bronze` → `run_dbt`). Bấm vào một run, chọn task, mở tab Logs để xem loader nạp bao nhiêu file và kết quả `dbt build`.
+- Dashboard: http://127.0.0.1:8501 (xem A10).
 - DBeaver: OLTP `127.0.0.1:5433` (db và user `oltp`), DWH `127.0.0.1:5434` (db và user `dwh`); mật khẩu trong `.env`.
 
 ```powershell
@@ -128,6 +129,32 @@ docker compose exec postgres-dwh psql -U dwh -d dwh -c "select line_code, metric
 - `last_contiguous_offset` là offset cao nhất mà mọi offset từ 0 tới nó đều đã có trong Bronze. Sau khi chạy xong, nó bằng `max_loaded_offset` (không có lỗ hổng).
 - `spc_limits` chỉ được chốt khi phần liền mạch này của **cả** MES và telemetry đã chứa một board bắt đầu sau h8 trên line đó. Vì vậy `baseline_n` luôn là **240**, kể cả khi chạy thời gian thực.
 
+### A10. Capability và dashboard
+
+```powershell
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select line_code, window_seq w, recipe_version v, sample_n n, round(mean::numeric,2) mean, cp, cpk from gold.mart_capability where metric_name='peak_temp_c' order by 2, 1"
+start http://127.0.0.1:8501
+```
+
+- `mart_capability` chia thời gian thành các **cửa sổ recipe**. Mỗi lần recipe đổi trên bất kỳ line nào là bắt đầu một cửa sổ mới, nên ở `smoke` có W1 h0-12, W2 h12-18 và W3 h18-hết. Cả hai line được đo trong cùng các cửa sổ: SMT-02 không đổi recipe nên là đối chứng cùng thời gian.
+- Cửa sổ được cắt từ dữ liệu (`dim_recipe`), không lấy từ ground truth, và không mang nhãn "incident".
+- Kết quả peak: SMT-03 Cpk 1.329 → **-0.655** (W2, v2 252 °C, mean 252.46 > USL 250) → 1.256. SMT-02 giữ 1.186 / 1.386 / 1.264.
+- Dashboard có ba tab, chọn metric ở sidebar:
+  1. **SPC charts (I-MR):**
+     - mỗi line một I chart, với CL/UCL/LCL đóng băng, LSL/USL nét chấm và vạch đổi recipe;
+     - điểm rule 1 là dấu `x` đỏ, rule 2-4 là hình thoi vàng;
+     - bên dưới là MR chart.
+  2. **Root cause timeline:**
+     - các lane recipe, batch và bảo trì cho từng line, cùng tỉ lệ lỗi QC theo giờ;
+     - bảng tỉ lệ tín hiệu theo line × recipe × batch: `SP-0003` dùng chung cho cả hai line, nhưng chỉ bật rule 1 khi SMT-03 chạy v2 (0 % trên SMT-02).
+  3. **Capability:** thẻ Cpk theo line × cửa sổ (kèm delta so với W1), biểu đồ cột và bảng đầy đủ.
+- RAM đo trên `smoke`: khoảng 65 MiB khi chưa ai mở trang, khoảng 131 MiB khi mở trình duyệt và bấm qua cả ba tab, peak 144 MiB (giới hạn 256 MiB):
+
+```powershell
+docker stats --no-stream smt-trace-dashboard-1
+docker compose exec dashboard cat /sys/fs/cgroup/memory.peak
+```
+
 ## Phần B — Tự tạo thay đổi và theo nó qua pipeline (hoàn tác được)
 
 ### B1. Xoá mềm một bản ghi QC
@@ -170,3 +197,54 @@ Trong lúc simulator chạy:
 - **Khi xong:** 1440 board, 237.600 dòng telemetry, SMT-03 trong h12-18 có peak 252.5 °C và TAL 73.7 s. Chạy thêm `scripts/check_lake.py`, rồi trigger một run cuối để chắc chắn mọi file đã vào Bronze.
 
 Trước Step 7 có một race: limit được chốt ngay khi một board MES vượt h8, trong khi telemetry của vài board cuối baseline có thể chưa vào Bronze. Từ Step 7, điều kiện offset liền mạch (A9) chặn trường hợp này.
+
+## Phần D — Kiểm tra end-to-end và CI
+
+### D1. Một lệnh kiểm tra toàn bộ câu chuyện S1
+
+```powershell
+uv run --env-file .env python scripts/smoke_e2e.py
+```
+
+Script chỉ đọc, không sửa gì, chạy khoảng 10 giây. Nó in một bảng 8 dòng `CHECK | RESULT | DETAIL` rồi dòng `PASSED 8/8`; exit code 0 nghĩa là đạt.
+
+| Dòng | Ý nghĩa |
+|---|---|
+| pipeline complete | mọi file trên lake đã vào Bronze (chạy loader lần nữa cũng nạp 0 file) và Gold có đủ 1440 board |
+| spc_limits frozen | 8 dòng limit (2 line × 4 metric), mỗi dòng `baseline_n = 240` |
+| S1 window, affected line | SMT-03 trong h12-18: cả 180 board đều chạy recipe v2 và đều bật rule 1 |
+| S1 window, control line | SMT-02 trong cùng khoảng: 0/180 board bật rule 1 |
+| capability (Cpk) | cửa sổ W2 của `mart_capability` trùng đúng h12-18; Cpk SMT-03 là -0.655 (< 0), SMT-02 là 1.386 (> 1.0) |
+| shared batch ruled out | `SP-0003` bắt đầu trên cả hai line ngay trước h12 nhưng SMT-02 vẫn 0 % rule 1, nên loại được |
+| no foreign keys | không có FOREIGN KEY ở OLTP lẫn DWH |
+| dashboard | health trả `ok`, trang chủ trả 200, code trong container trùng với repo (so SHA-256), `AppTest` render đủ 3 tab không lỗi |
+
+- Kỳ vọng (cửa sổ S1, line bị ảnh hưởng, line đối chứng, thời điểm batch dùng chung) được đọc từ preset và `scenarios/ground_truth.yaml`. Script kiểm tra được phép đọc ground truth, nhưng không bao giờ ghi nó vào database, dashboard hay LLM.
+- Nếu một dòng FAIL, cột DETAIL nói lý do (ví dụ "dashboard image is stale" → build lại image dashboard) và exit code là 1. Thiếu `--env-file .env` thì exit code là 2.
+- Thử nhanh nhánh lỗi: `--preset full` trên dữ liệu `smoke` sẽ FAIL 5/8 (sai số board, sai cửa sổ).
+
+### D2. Chạy lại từ đầu bằng một lệnh
+
+```powershell
+uv run --env-file .env python scripts/smoke_e2e.py --reset
+```
+
+Lệnh này **xoá toàn bộ dữ liệu local** (`down -v`), sau đó:
+1. build image và `up -d --wait`;
+2. đăng ký Debezium và unpause DAG;
+3. chạy simulator `smoke`, rồi `check_lake.py`;
+4. trigger một run `smoke_e2e__<giờ UTC>` và đợi run đó `success`;
+5. cuối cùng chạy 8 kiểm tra ở D1.
+
+Đo được: tổng cộng 3.8 phút trên `smoke`, kết quả giống hệt trước khi reset (dữ liệu tất định).
+
+### D3. CI trên GitHub
+
+`.github/workflows/ci.yml` chạy ở mỗi push và pull request, chỉ với hai container Postgres rỗng (không có Kafka, RustFS hay Airflow):
+1. `ruff check .` và `pytest -m "not integration"`;
+2. dựng OLTP từ `init.sql`, tạo bảng Bronze bằng `ensure_schema` của loader;
+3. `dbt build` trên Bronze rỗng: chạy đủ seed, model, data test và 9 unit test;
+4. `build_dbt_docs.py`: thiếu mô tả ở bất kỳ model hay cột nào là đỏ;
+5. `check_schema.py`: có FOREIGN KEY là đỏ.
+
+Cách chạy thử phần database của CI trên máy: xem [runbook → CI](runbook.md#ci-githubworkflowsciyml).
