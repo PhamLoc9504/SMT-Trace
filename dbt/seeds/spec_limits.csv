@@ -1,0 +1,5 @@
+product_code,metric_name,lsl,usl,unit
+PCB-X72,peak_temp_c,235,250,C
+PCB-X72,tal_s,45,90,s
+PCB-X72,soak_time_s,60,120,s
+PCB-X72,ramp_rate_c_per_s,,3.0,C/s

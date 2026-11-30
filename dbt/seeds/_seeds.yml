@@ -1,0 +1,78 @@
+version: 2
+
+seeds:
+  - name: dim_line
+    description: Production lines, referenced by code (no OLTP table).
+    columns:
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests: [unique, not_null]
+      - name: line_name
+        description: Display name of the line.
+
+  - name: dim_product
+    description: Products, referenced by code (no OLTP table).
+    columns:
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+        data_tests: [unique, not_null]
+      - name: product_name
+        description: Display name of the product.
+      - name: solder_alloy
+        description: Solder paste alloy used for the product (SAC305).
+
+  - name: spec_limits
+    description: >
+      Illustrative SAC305 spec limits per product and metric. Not values mandated by IPC-7530.
+      ramp_rate_c_per_s is one-sided (USL only).
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [product_code, metric_name]
+    columns:
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_code
+      - name: metric_name
+        description: "{{ doc('col_metric_name') }}"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [peak_temp_c, tal_s, soak_time_s, ramp_rate_c_per_s]
+      - name: lsl
+        description: Lower spec limit (null for a one-sided metric).
+      - name: usl
+        description: Upper spec limit.
+      - name: unit
+        description: Unit of the metric (`C`, `s`, `C/s`).
+
+  - name: spc_baseline
+    description: >
+      Baseline window per line and product (simulated hours 0-8, the same for both presets).
+      Editing it requires `dbt build --full-refresh -s spc_limits+`.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [line_code, product_code]
+    columns:
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: baseline_start_utc
+        description: "{{ doc('col_baseline_start_utc') }}"
+        data_tests: [not_null]
+      - name: baseline_end_utc
+        description: "{{ doc('col_baseline_end_utc') }}"
+        data_tests: [not_null]

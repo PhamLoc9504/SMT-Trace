@@ -1,0 +1,613 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: >
+      Raw lake messages loaded by smt_trace.loader, one row per Kafka message, payload jsonb as
+      received. The same message can appear twice (at-least-once delivery); Silver deduplicates.
+    schema: bronze
+    tables:
+      - name: mes_production
+        description: Debezium change events of OLTP `mes_production` (one row per reflowed board).
+        columns: &bronze_columns
+          - name: payload
+            description: "{{ doc('col_payload') }}"
+          - name: _file_key
+            description: "{{ doc('col_file_key') }}"
+          - name: _kafka_topic
+            description: "{{ doc('col_kafka_topic') }}"
+          - name: _kafka_partition
+            description: "{{ doc('col_kafka_partition') }}"
+          - name: _kafka_offset
+            description: "{{ doc('col_kafka_offset') }}"
+          - name: _loaded_at
+            description: "{{ doc('col_loaded_at') }}"
+      - name: qc_inspection
+        description: Debezium change events of OLTP `qc_inspection` (QC result per board).
+        columns: *bronze_columns
+      - name: recipe
+        description: Debezium change events of OLTP `recipe` (one row per line and product, updated in place).
+        columns: *bronze_columns
+      - name: erp_material_batch
+        description: Debezium change events of OLTP `erp_material_batch` (solder paste batches).
+        columns: *bronze_columns
+      - name: maintenance_log
+        description: Debezium change events of OLTP `maintenance_log` (maintenance events per line).
+        columns: *bronze_columns
+      - name: telemetry
+        description: Oven telemetry messages from topic `smt.telemetry.reflow`, one sample every 2 simulated seconds.
+        columns: *bronze_columns
+
+models:
+  # CDC history: one row per distinct change (id, lsn).
+  - name: stg_mes_production_history
+    description: >
+      Every distinct change to `mes_production` (CDC history). Grain: one row per (`id`,
+      `_source_lsn`); a change delivered twice keeps the lowest Kafka offset. Plant time is
+      converted to UTC.
+    data_tests: &history_tests
+      - unique_combination:
+          arguments:
+            columns: [id, _source_lsn]
+      - no_hard_deletes
+    columns:
+      - name: id
+        description: "{{ doc('col_board_id') }}"
+        data_tests: [not_null]
+      - name: board_code
+        description: "{{ doc('col_board_code') }}"
+      - name: work_order_code
+        description: "{{ doc('col_work_order_code') }}"
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: recipe_id
+        description: "{{ doc('col_recipe_id') }}"
+      - name: material_batch_id
+        description: "{{ doc('col_material_batch_id') }}"
+      - name: reflow_start_utc
+        description: "{{ doc('col_reflow_start_utc') }}"
+      - name: op
+        description: "{{ doc('col_op') }}"
+        data_tests: &op_values
+          - accepted_values:
+              arguments:
+                values: [c, u, r, d]
+      - name: is_deleted
+        description: "{{ doc('col_is_deleted') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _kafka_partition
+        description: "{{ doc('col_kafka_partition') }}"
+      - name: _kafka_offset
+        description: "{{ doc('col_kafka_offset') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: stg_qc_inspection_history
+    description: >
+      Every distinct change to `qc_inspection` (CDC history). Grain: one row per (`id`,
+      `_source_lsn`). Plant time is converted to UTC.
+    data_tests: *history_tests
+    columns:
+      - name: id
+        description: UUID of the QC inspection.
+        data_tests: [not_null]
+      - name: inspection_code
+        description: "{{ doc('col_inspection_code') }}"
+      - name: board_id
+        description: "{{ doc('col_board_id') }}"
+      - name: result
+        description: "{{ doc('col_result') }}"
+      - name: defect_code
+        description: "{{ doc('col_defect_code') }}"
+      - name: void_pct
+        description: "{{ doc('col_void_pct') }}"
+      - name: inspected_at_utc
+        description: "{{ doc('col_inspected_at_utc') }}"
+      - name: received_at_utc
+        description: "{{ doc('col_received_at_utc_qc') }}"
+      - name: op
+        description: "{{ doc('col_op') }}"
+        data_tests: *op_values
+      - name: is_deleted
+        description: "{{ doc('col_is_deleted') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: stg_recipe_history
+    description: >
+      Every distinct change to `recipe` (CDC history). Grain: one row per (`id`, `_source_lsn`).
+      Source of the SCD2 `dim_recipe`.
+    data_tests: *history_tests
+    columns:
+      - name: id
+        description: "{{ doc('col_recipe_id') }}"
+        data_tests: [not_null]
+      - name: recipe_code
+        description: "{{ doc('col_recipe_code') }}"
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: recipe_version
+        description: "{{ doc('col_recipe_version') }}"
+      - name: peak_setpoint_c
+        description: "{{ doc('col_peak_setpoint_c') }}"
+      - name: soak_setpoint_c
+        description: "{{ doc('col_soak_setpoint_c') }}"
+      - name: conveyor_speed_cm_min
+        description: "{{ doc('col_conveyor_speed_cm_min') }}"
+      - name: changed_by
+        description: "{{ doc('col_changed_by') }}"
+      - name: effective_at_utc
+        description: "{{ doc('col_effective_at_utc') }}"
+      - name: op
+        description: "{{ doc('col_op') }}"
+        data_tests: *op_values
+      - name: is_deleted
+        description: "{{ doc('col_is_deleted') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: stg_erp_material_batch_history
+    description: >
+      Every distinct change to `erp_material_batch` (CDC history). Grain: one row per (`id`,
+      `_source_lsn`). Source of the SCD2 `dim_material_batch`.
+    data_tests: *history_tests
+    columns:
+      - name: id
+        description: "{{ doc('col_material_batch_id') }}"
+        data_tests: [not_null]
+      - name: batch_code
+        description: "{{ doc('col_batch_code') }}"
+      - name: material_type
+        description: "{{ doc('col_material_type') }}"
+      - name: supplier
+        description: "{{ doc('col_supplier') }}"
+      - name: status
+        description: "{{ doc('col_batch_status') }}"
+      - name: received_at_utc
+        description: "{{ doc('col_received_at_utc_batch') }}"
+      - name: status_changed_at_utc
+        description: "{{ doc('col_status_changed_at_utc') }}"
+      - name: op
+        description: "{{ doc('col_op') }}"
+        data_tests: *op_values
+      - name: is_deleted
+        description: "{{ doc('col_is_deleted') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: stg_maintenance_log_history
+    description: >
+      Every distinct change to `maintenance_log` (CDC history). Grain: one row per (`id`,
+      `_source_lsn`).
+    data_tests: *history_tests
+    columns:
+      - name: id
+        description: UUID of the maintenance event.
+        data_tests: [not_null]
+      - name: maintenance_code
+        description: "{{ doc('col_maintenance_code') }}"
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+      - name: equipment_code
+        description: "{{ doc('col_equipment_code') }}"
+      - name: event_type
+        description: "{{ doc('col_event_type') }}"
+      - name: description
+        description: "{{ doc('col_description') }}"
+      - name: started_at_utc
+        description: "{{ doc('col_started_at_utc') }}"
+      - name: ended_at_utc
+        description: "{{ doc('col_ended_at_utc') }}"
+      - name: recorded_at_utc
+        description: "{{ doc('col_recorded_at_utc') }}"
+      - name: op
+        description: "{{ doc('col_op') }}"
+        data_tests: *op_values
+      - name: is_deleted
+        description: "{{ doc('col_is_deleted') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  # Current state: latest change per id, soft-deleted ids excluded.
+  - name: stg_mes_production
+    description: >
+      Current boards: the latest change per `id`, soft-deleted ids excluded (an un-deleted id
+      comes back). Grain: one row per board.
+    columns:
+      - name: id
+        description: "{{ doc('col_board_id') }}"
+        data_tests: [unique, not_null]
+      - name: board_code
+        description: "{{ doc('col_board_code') }}"
+        data_tests: [unique, not_null]
+      - name: work_order_code
+        description: "{{ doc('col_work_order_code') }}"
+      - name: reflow_start_utc
+        description: "{{ doc('col_reflow_start_utc') }}"
+        data_tests: [not_null]
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_code
+      - name: recipe_id
+        description: "{{ doc('col_recipe_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_recipe')
+                field: id
+      - name: material_batch_id
+        description: "{{ doc('col_material_batch_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_erp_material_batch')
+                field: id
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: stg_qc_inspection
+    description: >
+      Current QC inspections: the latest change per `id`, soft-deleted ids excluded. Grain: one
+      row per inspection.
+    columns:
+      - name: id
+        description: UUID of the QC inspection.
+        data_tests: [unique, not_null]
+      - name: inspection_code
+        description: "{{ doc('col_inspection_code') }}"
+        data_tests: [unique, not_null]
+      - name: board_id
+        description: "{{ doc('col_board_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_mes_production')
+                field: id
+      - name: result
+        description: "{{ doc('col_result') }}"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [PASS, FAIL]
+      - name: defect_code
+        description: "{{ doc('col_defect_code') }}"
+      - name: void_pct
+        description: "{{ doc('col_void_pct') }}"
+      - name: inspected_at_utc
+        description: "{{ doc('col_inspected_at_utc') }}"
+      - name: received_at_utc
+        description: "{{ doc('col_received_at_utc_qc') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: stg_recipe
+    description: >
+      Current recipes: the latest change per `id`, soft-deleted ids excluded. Grain: one row per
+      line and product.
+    columns:
+      - name: id
+        description: "{{ doc('col_recipe_id') }}"
+        data_tests: [unique, not_null]
+      - name: recipe_code
+        description: "{{ doc('col_recipe_code') }}"
+        data_tests: [unique, not_null]
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: recipe_version
+        description: "{{ doc('col_recipe_version') }}"
+      - name: peak_setpoint_c
+        description: "{{ doc('col_peak_setpoint_c') }}"
+      - name: soak_setpoint_c
+        description: "{{ doc('col_soak_setpoint_c') }}"
+      - name: conveyor_speed_cm_min
+        description: "{{ doc('col_conveyor_speed_cm_min') }}"
+      - name: changed_by
+        description: "{{ doc('col_changed_by') }}"
+      - name: effective_at_utc
+        description: "{{ doc('col_effective_at_utc') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: stg_erp_material_batch
+    description: >
+      Current material batches: the latest change per `id`, soft-deleted ids excluded. Grain: one
+      row per batch.
+    columns:
+      - name: id
+        description: "{{ doc('col_material_batch_id') }}"
+        data_tests: [unique, not_null]
+      - name: batch_code
+        description: "{{ doc('col_batch_code') }}"
+        data_tests: [unique, not_null]
+      - name: material_type
+        description: "{{ doc('col_material_type') }}"
+      - name: supplier
+        description: "{{ doc('col_supplier') }}"
+      - name: status
+        description: "{{ doc('col_batch_status') }}"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [RELEASED, IN_USE, CONSUMED, QUARANTINED]
+      - name: received_at_utc
+        description: "{{ doc('col_received_at_utc_batch') }}"
+      - name: status_changed_at_utc
+        description: "{{ doc('col_status_changed_at_utc') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: stg_maintenance_log
+    description: >
+      Current maintenance events: the latest change per `id`, soft-deleted ids excluded. Grain:
+      one row per event.
+    columns:
+      - name: id
+        description: UUID of the maintenance event.
+        data_tests: [unique, not_null]
+      - name: maintenance_code
+        description: "{{ doc('col_maintenance_code') }}"
+        data_tests: [unique, not_null]
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: equipment_code
+        description: "{{ doc('col_equipment_code') }}"
+      - name: event_type
+        description: "{{ doc('col_event_type') }}"
+      - name: description
+        description: "{{ doc('col_description') }}"
+      - name: started_at_utc
+        description: "{{ doc('col_started_at_utc') }}"
+      - name: ended_at_utc
+        description: "{{ doc('col_ended_at_utc') }}"
+      - name: recorded_at_utc
+        description: "{{ doc('col_recorded_at_utc') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: stg_telemetry
+    description: >
+      Oven telemetry samples. Grain: one row per `event_id`; duplicates keep the earliest Kafka
+      offset. Nulls are kept as they are, never filled.
+    columns:
+      - name: event_id
+        description: Sample id `<board_code>-<sample_seq>`, so a duplicate message is identical.
+        data_tests: [unique, not_null]
+      - name: board_id
+        description: >
+          UUID of the board (`mes_production.id`). Its MES row is checked by the singular test
+          `assert_telemetry_has_mes_board` up to the MES complete-through watermark, because
+          telemetry can land before its MES row while streaming.
+        data_tests: [not_null]
+      - name: board_code
+        description: "{{ doc('col_board_code') }}"
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+      - name: sample_seq
+        description: Sequence number of the sample within the board's profile.
+      - name: elapsed_s
+        description: Simulated seconds since the board entered the oven (one sample every 2 s).
+      - name: sample_ts_utc
+        description: Simulated time of the sample, in UTC.
+        data_tests: [not_null]
+      - name: board_temp_c
+        description: Board temperature, in °C (nullable).
+      - name: zone_no
+        description: Oven zone the board is in.
+      - name: zone_setpoint_c
+        description: Setpoint of that zone, in °C.
+      - name: zone_actual_c
+        description: Measured air temperature of that zone, in °C.
+      - name: fan_rpm
+        description: Zone fan speed, in rpm.
+      - name: _kafka_partition
+        description: "{{ doc('col_kafka_partition') }}"
+      - name: _kafka_offset
+        description: "{{ doc('col_kafka_offset') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: int_board_thermal_metrics
+    description: >
+      Thermal profile metrics per board, from non-null temperature samples. Grain: one row per
+      board with telemetry. Liquidus is 217 °C.
+    columns:
+      - name: board_id
+        description: "{{ doc('col_board_id') }}"
+        data_tests: [unique, not_null]
+      - name: sample_count
+        description: "{{ doc('col_sample_count') }}"
+      - name: temp_null_count
+        description: "{{ doc('col_temp_null_count') }}"
+      - name: missing_temp_pct
+        description: "{{ doc('col_missing_temp_pct') }}"
+      - name: peak_temp_c
+        description: "{{ doc('col_peak_temp_c') }}"
+      - name: tal_s
+        description: "{{ doc('col_tal_s') }}"
+      - name: soak_time_s
+        description: "{{ doc('col_soak_time_s') }}"
+      - name: ramp_rate_c_per_s
+        description: "{{ doc('col_ramp_rate_c_per_s') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: int_lake_offset_prefix
+    description: >
+      Gap-free prefix of loaded Kafka offsets per Bronze source (`mes_production`, `telemetry`)
+      and partition: every offset from 0 to `last_contiguous_offset` is loaded. It gates the
+      `spc_limits` freeze, so files that arrive out of order cannot freeze an incomplete
+      baseline. Grain: one row per source and partition whose lowest loaded offset is 0.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [source, kafka_partition]
+    columns:
+      - name: source
+        description: Bronze table (lake source) the offsets come from.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [mes_production, telemetry]
+      - name: kafka_partition
+        description: "{{ doc('col_kafka_partition') }}"
+        data_tests: [not_null]
+      - name: last_contiguous_offset
+        description: >
+          Highest offset such that every offset from 0 up to it is in Bronze. Lower than
+          `max_loaded_offset` while a gap exists.
+        data_tests: [not_null]
+      - name: max_loaded_offset
+        description: Highest offset loaded into Bronze for this partition.
+      - name: loaded_offsets
+        description: Number of distinct offsets loaded (duplicates counted once).
+
+unit_tests:
+  - name: history_converts_plant_time_and_drops_duplicate_messages
+    description: 08:00 plant time (UTC+8) is 00:00 UTC; the same change delivered twice is kept once.
+    model: stg_mes_production_history
+    given:
+      - input: source('bronze', 'mes_production')
+        rows:
+          - payload: >-
+              {"op": "c", "source": {"lsn": 10}, "before": null, "after": {"id":
+              "00000000-0000-0000-0000-000000000001", "board_code": "B1", "line_code": "SMT-02",
+              "reflow_start_local": 1767600000000000, "is_delete": false}}
+            _kafka_offset: 5
+            _loaded_at: "2026-11-27 00:00:00+00"
+          - payload: >-
+              {"op": "c", "source": {"lsn": 10}, "before": null, "after": {"id":
+              "00000000-0000-0000-0000-000000000001", "board_code": "B1", "line_code": "SMT-02",
+              "reflow_start_local": 1767600000000000, "is_delete": false}}
+            _kafka_offset: 9
+            _loaded_at: "2026-11-27 00:05:00+00"
+    expect:
+      rows:
+        - id: "00000000-0000-0000-0000-000000000001"
+          board_code: B1
+          reflow_start_utc: "2026-01-05 00:00:00+00"
+          op: c
+          is_deleted: false
+          _source_lsn: 10
+          _loaded_at: "2026-11-27 00:00:00+00"
+
+  - name: current_state_excludes_deleted_and_restores_undeleted
+    description: A deleted id disappears; a deleted then restored id comes back at its latest change.
+    model: stg_mes_production
+    given:
+      - input: ref('stg_mes_production_history')
+        rows:
+          - {id: "00000000-0000-0000-0000-00000000000a", board_code: A, _source_lsn: 1, is_deleted: false}
+          - {id: "00000000-0000-0000-0000-00000000000a", board_code: A, _source_lsn: 2, is_deleted: true}
+          - {id: "00000000-0000-0000-0000-00000000000b", board_code: B, _source_lsn: 1, is_deleted: false}
+          - {id: "00000000-0000-0000-0000-00000000000b", board_code: B, _source_lsn: 2, is_deleted: true}
+          - {id: "00000000-0000-0000-0000-00000000000b", board_code: B, _source_lsn: 3, is_deleted: false}
+          - {id: "00000000-0000-0000-0000-00000000000c", board_code: C, _source_lsn: 1, is_deleted: false}
+    expect:
+      rows:
+        - {id: "00000000-0000-0000-0000-00000000000b", board_code: B, _source_lsn: 3}
+        - {id: "00000000-0000-0000-0000-00000000000c", board_code: C, _source_lsn: 1}
+
+  - name: thermal_metrics_with_a_missing_sample
+    description: >
+      Samples every 2 s, one null at 16 s. The 14 s sample covers until 18 s, so TAL = 2 + 2 + 4.
+      Soak 150 -> 200 C is 4 -> 8 s; the steepest 10 s heating rise is 100 -> 220 C.
+    model: int_board_thermal_metrics
+    given:
+      - input: ref('stg_telemetry')
+        rows:
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 0, board_temp_c: 100}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 2, board_temp_c: 120}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 4, board_temp_c: 150}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 6, board_temp_c: 170}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 8, board_temp_c: 200}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 10, board_temp_c: 220}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 12, board_temp_c: 230}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 14, board_temp_c: 225}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 16, board_temp_c: null}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 18, board_temp_c: 190}
+          - {board_id: "00000000-0000-0000-0000-000000000001", elapsed_s: 20, board_temp_c: 180}
+    expect:
+      rows:
+        - board_id: "00000000-0000-0000-0000-000000000001"
+          sample_count: 11
+          temp_null_count: 1
+          missing_temp_pct: 9.09
+          peak_temp_c: 230
+          tal_s: 8
+          soak_time_s: 4
+          ramp_rate_c_per_s: 12.0
+
+  - name: offset_prefix_stops_at_first_gap
+    description: >
+      Telemetry partition 1 has 0, 1, 1 (duplicate), 2, 4, 5: the prefix ends at 2. Partition 0
+      starts at 1, so it gets no row. MES partition 0 has 0, 1.
+    model: int_lake_offset_prefix
+    given:
+      - input: source('bronze', 'telemetry')
+        rows:
+          - {_kafka_partition: 1, _kafka_offset: 0}
+          - {_kafka_partition: 1, _kafka_offset: 1}
+          - {_kafka_partition: 1, _kafka_offset: 1}
+          - {_kafka_partition: 1, _kafka_offset: 2}
+          - {_kafka_partition: 1, _kafka_offset: 4}
+          - {_kafka_partition: 1, _kafka_offset: 5}
+          - {_kafka_partition: 0, _kafka_offset: 1}
+          - {_kafka_partition: 0, _kafka_offset: 2}
+      - input: source('bronze', 'mes_production')
+        rows:
+          - {_kafka_partition: 0, _kafka_offset: 0}
+          - {_kafka_partition: 0, _kafka_offset: 1}
+    expect:
+      rows:
+        - {source: telemetry, kafka_partition: 1, last_contiguous_offset: 2, max_loaded_offset: 5, loaded_offsets: 5}
+        - {source: mes_production, kafka_partition: 0, last_contiguous_offset: 1, max_loaded_offset: 1, loaded_offsets: 2}

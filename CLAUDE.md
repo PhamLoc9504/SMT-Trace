@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-> **Status: Phase 0 (docs only).** No code exists yet. Every path and command below is the planned contract. Update the docs when reality differs. Do not start a new phase without the user's approval.
+> **Status: Phase 1, Steps 1-7 done** (scaffold, `common/`, infrastructure in Compose, OLTP schema, FK schema check, seeded simulator with S1, Debezium CDC, `lake-sink` to Parquet, idempotent Bronze loader, dbt Silver and Gold with SCD2 and frozen SPC limits, Airflow DAG `smt_pipeline` with an offset-proof baseline freeze). Next is Step 8 (capability mart and dashboard), only after the user approves. Everything else is the planned contract. Update the docs when reality differs.
 
 ## 1. Project Overview
 
@@ -42,17 +42,28 @@ Do not swap a stack item without asking the user.
 
 ## 3. Dev Commands
 
-Planned; none work until Phase 1. Shell is PowerShell. There is no `make`.
+Shell is PowerShell. There is no `make`. Lines marked "planned" do not work yet.
 
 ```powershell
 uv sync                                     # install dependencies
+uv run python scripts/generate_env.py       # create .env (first time only)
 uv run ruff check .                         # lint
-uv run pytest                               # unit tests
+uv run --env-file .env pytest               # tests (database tests need the stack)
 docker compose up -d --wait                 # start the stack
+uv run --env-file .env python scripts/check_rustfs.py   # S3 check
+uv run --env-file .env python scripts/check_kafka.py    # host-to-Kafka check
+uv run --env-file .env python scripts/check_schema.py   # fails only on FOREIGN KEYs
+uv run --env-file .env python scripts/register_connector.py   # Debezium; BEFORE the simulator
+docker compose build airflow lake-sink simulator   # after src/, preset or docker/ changes
 docker compose run --rm simulator --preset smoke   # 24 sim-hours
 docker compose run --rm simulator --preset full    # 5 sim-days
-docker compose exec airflow airflow dags trigger smt_pipeline
-uv run python scripts/smoke_e2e.py          # end-to-end check
+uv run --env-file .env python scripts/check_lake.py   # lake complete after a replay
+docker compose exec airflow airflow dags unpause smt_pipeline   # paused at creation; then every 5 min
+docker compose exec airflow airflow dags trigger smt_pipeline   # one run now (returns before it ends)
+uv run --env-file .env python -m smt_trace.loader     # by hand: lake -> bronze (pause the DAG first)
+docker compose exec airflow /home/airflow/dbt-venv/bin/dbt build   # by hand: silver + gold + tests
+uv run python scripts/build_dbt_docs.py   # dbt-docs.html from dbt/target (copy steps: walkthrough A8)
+uv run python scripts/smoke_e2e.py          # planned: end-to-end check
 docker compose down -v                      # reset: DELETES all local data
 ```
 
@@ -92,7 +103,7 @@ Mandatory. Ask the user before breaking any of them.
 9. **Resources:** the stack stays within 8-10 GB RAM; every service has a limit. Repo and Docker data live on `E:`.
 10. **Pin versions** of images and packages. **Secrets** go in `.env`, never committed.
 11. **Honest standards claims:** spec limits are illustrative, not values mandated by IPC-7530.
-
+12. After completing any coding task, briefly explain what was built, how the files and data flow connect, and why key design choices were made in Vietnamese.
 ## 6. Additional Documentation
 
 | File | Read it when |
@@ -103,3 +114,4 @@ Mandatory. Ask the user before breaking any of them.
 | [.claude/docs/spc-and-evidence.md](.claude/docs/spc-and-evidence.md) | Working on metrics, control limits, incidents, the evidence mart, dashboard or AI report. |
 | [.claude/docs/coding-conventions.md](.claude/docs/coding-conventions.md) | Before writing any Python, SQL, DAG or test. |
 | [.claude/docs/runbook.md](.claude/docs/runbook.md) | Setting up the machine, running the stack or debugging a failure. |
+| [.claude/docs/walkthrough.md](.claude/docs/walkthrough.md) | Showing the user how to trace data through every layer by hand (Vietnamese). |

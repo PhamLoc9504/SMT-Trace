@@ -1,0 +1,15 @@
+# Connection values come from the environment (docker-compose.yml sets them in the airflow
+# container). No secrets in this file.
+smt_trace:
+  target: dwh
+  outputs:
+    dwh:
+      type: postgres
+      host: "{{ env_var('POSTGRES_DWH_HOST', '127.0.0.1') }}"
+      port: "{{ env_var('POSTGRES_DWH_PORT', '5434') | int }}"
+      user: "{{ env_var('POSTGRES_DWH_USER', 'dwh') }}"
+      password: "{{ env_var('POSTGRES_DWH_PASSWORD') }}"
+      dbname: "{{ env_var('POSTGRES_DWH_DB', 'dwh') }}"
+      schema: silver
+      threads: 2
+      connect_timeout: 10

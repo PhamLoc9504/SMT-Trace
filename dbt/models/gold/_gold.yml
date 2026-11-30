@@ -1,0 +1,429 @@
+version: 2
+
+models:
+  - name: dim_recipe
+    description: >
+      SCD2 recipe versions in simulated time, built from `stg_recipe_history` with `lead()` (not
+      dbt snapshot). Grain: one row per recipe and validity interval. A soft delete closes the
+      previous version; zero-length intervals are dropped.
+    data_tests:
+      - scd2_no_overlap:
+          arguments:
+            id_column: recipe_id
+            version_key: recipe_version_key
+      - at_most_one_current:
+          arguments:
+            id_column: recipe_id
+    columns:
+      - name: recipe_version_key
+        description: "{{ doc('col_recipe_version_key') }}"
+        data_tests: [unique, not_null]
+      - name: recipe_id
+        description: "{{ doc('col_recipe_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_recipe_history')
+                field: id
+      - name: recipe_code
+        description: "{{ doc('col_recipe_code') }}"
+        data_tests: [not_null]
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: recipe_version
+        description: "{{ doc('col_recipe_version') }}"
+      - name: peak_setpoint_c
+        description: "{{ doc('col_peak_setpoint_c') }}"
+      - name: soak_setpoint_c
+        description: "{{ doc('col_soak_setpoint_c') }}"
+      - name: conveyor_speed_cm_min
+        description: "{{ doc('col_conveyor_speed_cm_min') }}"
+      - name: changed_by
+        description: "{{ doc('col_changed_by') }}"
+      - name: valid_from_utc
+        description: "{{ doc('col_valid_from_utc') }}"
+        data_tests: [not_null]
+      - name: valid_to_utc
+        description: "{{ doc('col_valid_to_utc') }}"
+      - name: is_current
+        description: "{{ doc('col_is_current') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: dim_material_batch
+    description: >
+      SCD2 material batch versions (tracks `status`) in simulated time, built from
+      `stg_erp_material_batch_history` with the same rules as `dim_recipe`. Grain: one row per
+      batch and validity interval.
+    data_tests:
+      - scd2_no_overlap:
+          arguments:
+            id_column: material_batch_id
+            version_key: batch_version_key
+      - at_most_one_current:
+          arguments:
+            id_column: material_batch_id
+    columns:
+      - name: batch_version_key
+        description: "{{ doc('col_batch_version_key') }}"
+        data_tests: [unique, not_null]
+      - name: material_batch_id
+        description: "{{ doc('col_material_batch_id') }}"
+        data_tests: [not_null]
+      - name: batch_code
+        description: "{{ doc('col_batch_code') }}"
+        data_tests: [not_null]
+      - name: material_type
+        description: "{{ doc('col_material_type') }}"
+      - name: supplier
+        description: "{{ doc('col_supplier') }}"
+      - name: status
+        description: "{{ doc('col_batch_status') }}"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [RELEASED, IN_USE, CONSUMED, QUARANTINED]
+      - name: received_at_utc
+        description: "{{ doc('col_received_at_utc_batch') }}"
+      - name: valid_from_utc
+        description: "{{ doc('col_valid_from_utc') }}"
+        data_tests: [not_null]
+      - name: valid_to_utc
+        description: "{{ doc('col_valid_to_utc') }}"
+      - name: is_current
+        description: "{{ doc('col_is_current') }}"
+      - name: _source_lsn
+        description: "{{ doc('col_source_lsn') }}"
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: fct_board_reflow
+    description: >
+      One row per current board: thermal metrics plus the recipe and batch versions valid at the
+      board's reflow time. Left joins on purpose, so a missing or doubled match fails the key
+      tests.
+    columns:
+      - name: board_id
+        description: "{{ doc('col_board_id') }}"
+        data_tests: [unique, not_null]
+      - name: board_code
+        description: "{{ doc('col_board_code') }}"
+        data_tests: [unique, not_null]
+      - name: work_order_code
+        description: "{{ doc('col_work_order_code') }}"
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_code
+      - name: reflow_start_utc
+        description: "{{ doc('col_reflow_start_utc') }}"
+        data_tests: [not_null]
+      - name: recipe_id
+        description: "{{ doc('col_recipe_id') }}"
+      - name: recipe_version_key
+        description: Recipe version valid at `reflow_start_utc` (`dim_recipe`).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_recipe')
+                field: recipe_version_key
+      - name: recipe_code
+        description: "{{ doc('col_recipe_code') }}"
+      - name: recipe_version
+        description: "{{ doc('col_recipe_version') }}"
+      - name: peak_setpoint_c
+        description: "{{ doc('col_peak_setpoint_c') }}"
+      - name: material_batch_id
+        description: "{{ doc('col_material_batch_id') }}"
+      - name: batch_version_key
+        description: Batch version valid at `reflow_start_utc` (`dim_material_batch`).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_material_batch')
+                field: batch_version_key
+      - name: batch_code
+        description: "{{ doc('col_batch_code') }}"
+      - name: batch_status
+        description: Batch status valid at `reflow_start_utc`.
+      - name: sample_count
+        description: "{{ doc('col_sample_count') }}"
+      - name: temp_null_count
+        description: "{{ doc('col_temp_null_count') }}"
+      - name: missing_temp_pct
+        description: "{{ doc('col_missing_temp_pct') }}"
+      - name: peak_temp_c
+        description: "{{ doc('col_peak_temp_c') }}"
+      - name: tal_s
+        description: "{{ doc('col_tal_s') }}"
+      - name: soak_time_s
+        description: "{{ doc('col_soak_time_s') }}"
+      - name: ramp_rate_c_per_s
+        description: "{{ doc('col_ramp_rate_c_per_s') }}"
+      - name: is_reliable
+        description: >
+          False when the board has no telemetry or more than 5 % of its temperature samples are
+          missing (proposed threshold). Unreliable boards are excluded from SPC.
+        data_tests: [not_null]
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: fct_qc_inspection
+    description: >
+      One row per current QC inspection, with the board's line and product and the lateness in
+      simulated minutes.
+    columns:
+      - name: inspection_id
+        description: UUID of the QC inspection.
+        data_tests: [unique, not_null]
+      - name: inspection_code
+        description: "{{ doc('col_inspection_code') }}"
+        data_tests: [unique, not_null]
+      - name: board_id
+        description: "{{ doc('col_board_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_board_reflow')
+                field: board_id
+      - name: board_code
+        description: "{{ doc('col_board_code') }}"
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: result
+        description: "{{ doc('col_result') }}"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [PASS, FAIL]
+      - name: defect_code
+        description: "{{ doc('col_defect_code') }}"
+      - name: void_pct
+        description: "{{ doc('col_void_pct') }}"
+      - name: inspected_at_utc
+        description: "{{ doc('col_inspected_at_utc') }}"
+      - name: received_at_utc
+        description: "{{ doc('col_received_at_utc_qc') }}"
+      - name: lateness_min
+        description: "`received_at_utc - inspected_at_utc`, in simulated minutes (2 decimals)."
+        data_tests: [not_null]
+      - name: _loaded_at
+        description: "{{ doc('col_loaded_at') }}"
+
+  - name: spc_limits
+    description: >
+      Frozen I-MR limits per line, product and metric from the `spc_baseline` window, reliable
+      boards only. Insert-only: a row appears once the gap-free offset prefix of both MES and
+      telemetry (`int_lake_offset_prefix`) holds a board of the line that started at or after
+      the baseline end, and is never recomputed. Not keyed by recipe version, so limits hold
+      across recipe changes.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [line_code, product_code, metric_name]
+    columns:
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: metric_name
+        description: "{{ doc('col_metric_name') }}"
+        data_tests: &metric_values
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [peak_temp_c, tal_s, soak_time_s, ramp_rate_c_per_s]
+      - name: baseline_start_utc
+        description: "{{ doc('col_baseline_start_utc') }}"
+      - name: baseline_end_utc
+        description: "{{ doc('col_baseline_end_utc') }}"
+      - name: baseline_n
+        description: Number of baseline points (reliable boards with a value).
+      - name: center
+        description: "{{ doc('col_center') }}"
+        data_tests: [not_null]
+      - name: mr_bar
+        description: Mean moving range over the baseline window, ordered by `reflow_start_utc`.
+      - name: sigma
+        description: "{{ doc('col_sigma') }}"
+        data_tests: [not_null]
+      - name: ucl
+        description: "{{ doc('col_ucl') }}"
+      - name: lcl
+        description: "{{ doc('col_lcl') }}"
+      - name: _computed_at
+        description: Wall-clock time the limits were inserted. Stays the same on later runs.
+
+  - name: spc_points
+    description: >
+      One I-chart point per reliable board and metric against the frozen limits, with Western
+      Electric rule flags. Flags are null where no limits exist yet.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [board_id, metric_name]
+    columns:
+      - name: board_id
+        description: "{{ doc('col_board_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_board_reflow')
+                field: board_id
+      - name: board_code
+        description: "{{ doc('col_board_code') }}"
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: reflow_start_utc
+        description: "{{ doc('col_reflow_start_utc') }}"
+      - name: recipe_version
+        description: Recipe version valid at reflow, for display.
+      - name: batch_code
+        description: Material batch used by the board, for display.
+      - name: metric_name
+        description: "{{ doc('col_metric_name') }}"
+        data_tests: *metric_values
+      - name: value
+        description: The board's value of the metric.
+        data_tests: [not_null]
+      - name: moving_range
+        description: Absolute difference to the previous point of the same series.
+      - name: center
+        description: "{{ doc('col_center') }}"
+      - name: sigma
+        description: "{{ doc('col_sigma') }}"
+      - name: ucl
+        description: "{{ doc('col_ucl') }}"
+      - name: lcl
+        description: "{{ doc('col_lcl') }}"
+      - name: z
+        description: "`(value - center) / sigma`."
+      - name: rule_1
+        description: Western Electric rule 1, one point beyond 3 sigma.
+      - name: rule_2
+        description: Rule 2, 2 of the last 3 points beyond 2 sigma on the same side as this point.
+      - name: rule_3
+        description: Rule 3, 4 of the last 5 points beyond 1 sigma on the same side as this point.
+      - name: rule_4
+        description: Rule 4, the last 8 points on one side of center.
+      - name: is_signal
+        description: True when any of `rule_1` to `rule_4` is true.
+
+unit_tests:
+  - name: scd2_closes_on_soft_delete_and_drops_zero_length
+    description: >
+      Recipe 1: v1 then v2, then a soft delete at 18:00 closes v2 and adds no version.
+      Recipe 2: v2 and v3 take effect at the same time, so v2 has zero length and is dropped.
+    model: dim_recipe
+    given:
+      - input: ref('stg_recipe_history')
+        rows:
+          - {id: "00000000-0000-0000-0000-000000000001", recipe_version: 1, effective_at_utc: "2026-01-05 00:00:00+00", is_deleted: false, _source_lsn: 1}
+          - {id: "00000000-0000-0000-0000-000000000001", recipe_version: 2, effective_at_utc: "2026-01-05 12:00:00+00", is_deleted: false, _source_lsn: 2}
+          - {id: "00000000-0000-0000-0000-000000000001", recipe_version: 2, effective_at_utc: "2026-01-05 18:00:00+00", is_deleted: true, _source_lsn: 3}
+          - {id: "00000000-0000-0000-0000-000000000002", recipe_version: 1, effective_at_utc: "2026-01-05 00:00:00+00", is_deleted: false, _source_lsn: 4}
+          - {id: "00000000-0000-0000-0000-000000000002", recipe_version: 2, effective_at_utc: "2026-01-05 06:00:00+00", is_deleted: false, _source_lsn: 5}
+          - {id: "00000000-0000-0000-0000-000000000002", recipe_version: 3, effective_at_utc: "2026-01-05 06:00:00+00", is_deleted: false, _source_lsn: 6}
+    expect:
+      rows:
+        - {recipe_id: "00000000-0000-0000-0000-000000000001", recipe_version: 1, valid_from_utc: "2026-01-05 00:00:00+00", valid_to_utc: "2026-01-05 12:00:00+00", is_current: false}
+        - {recipe_id: "00000000-0000-0000-0000-000000000001", recipe_version: 2, valid_from_utc: "2026-01-05 12:00:00+00", valid_to_utc: "2026-01-05 18:00:00+00", is_current: false}
+        - {recipe_id: "00000000-0000-0000-0000-000000000002", recipe_version: 1, valid_from_utc: "2026-01-05 00:00:00+00", valid_to_utc: "2026-01-05 06:00:00+00", is_current: false}
+        - {recipe_id: "00000000-0000-0000-0000-000000000002", recipe_version: 3, valid_from_utc: "2026-01-05 06:00:00+00", valid_to_utc: null, is_current: true}
+
+  - name: spc_limits_waits_for_telemetry_prefix
+    description: >
+      MES is complete past the baseline end (08:00), but the telemetry of the first board after
+      it (offset 10) lies beyond the gap-free telemetry prefix (offset 5). Nothing is frozen.
+    model: spc_limits
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('spc_baseline')
+        rows:
+          - {line_code: SMT-02, product_code: PCB-X72, baseline_start_utc: "2026-01-05 00:00:00+00", baseline_end_utc: "2026-01-05 08:00:00+00"}
+      - input: ref('fct_board_reflow')
+        rows:
+          - {board_id: "00000000-0000-0000-0000-000000000001", board_code: B1, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 07:50:00+00", peak_temp_c: 245, is_reliable: true}
+          - {board_id: "00000000-0000-0000-0000-000000000002", board_code: B2, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 07:54:00+00", peak_temp_c: 246, is_reliable: true}
+          - {board_id: "00000000-0000-0000-0000-000000000003", board_code: B3, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 07:58:00+00", peak_temp_c: 244, is_reliable: true}
+          - {board_id: "00000000-0000-0000-0000-000000000004", board_code: B4, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 08:00:00+00", peak_temp_c: 250, is_reliable: true}
+      - input: ref('stg_mes_production_history')
+        rows:
+          - {line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 07:58:00+00", _kafka_partition: 0, _kafka_offset: 2}
+          - {line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 08:00:00+00", _kafka_partition: 0, _kafka_offset: 3}
+      - input: ref('stg_telemetry')
+        rows:
+          - {line_code: SMT-02, sample_ts_utc: "2026-01-05 08:02:00+00", elapsed_s: 240, _kafka_partition: 1, _kafka_offset: 5}
+          - {line_code: SMT-02, sample_ts_utc: "2026-01-05 08:00:10+00", elapsed_s: 10, _kafka_partition: 1, _kafka_offset: 10}
+      - input: ref('int_lake_offset_prefix')
+        rows:
+          - {source: mes_production, kafka_partition: 0, last_contiguous_offset: 3}
+          - {source: telemetry, kafka_partition: 1, last_contiguous_offset: 5}
+    expect:
+      rows: []
+
+  - name: spc_limits_freezes_when_both_prefixes_pass_end
+    description: >
+      Both prefixes hold a board that started at 08:00. Limits come from the 3 baseline boards
+      only (245, 246, 244; B4 is after the window): center 245, moving ranges 1 and 2.
+    model: spc_limits
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('spc_baseline')
+        rows:
+          - {line_code: SMT-02, product_code: PCB-X72, baseline_start_utc: "2026-01-05 00:00:00+00", baseline_end_utc: "2026-01-05 08:00:00+00"}
+      - input: ref('fct_board_reflow')
+        rows:
+          - {board_id: "00000000-0000-0000-0000-000000000001", board_code: B1, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 07:50:00+00", peak_temp_c: 245, is_reliable: true}
+          - {board_id: "00000000-0000-0000-0000-000000000002", board_code: B2, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 07:54:00+00", peak_temp_c: 246, is_reliable: true}
+          - {board_id: "00000000-0000-0000-0000-000000000003", board_code: B3, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 07:58:00+00", peak_temp_c: 244, is_reliable: true}
+          - {board_id: "00000000-0000-0000-0000-000000000004", board_code: B4, line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 08:00:00+00", peak_temp_c: 250, is_reliable: true}
+      - input: ref('stg_mes_production_history')
+        rows:
+          - {line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 07:58:00+00", _kafka_partition: 0, _kafka_offset: 2}
+          - {line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 08:00:00+00", _kafka_partition: 0, _kafka_offset: 3}
+      - input: ref('stg_telemetry')
+        rows:
+          - {line_code: SMT-02, sample_ts_utc: "2026-01-05 08:02:00+00", elapsed_s: 240, _kafka_partition: 1, _kafka_offset: 5}
+          - {line_code: SMT-02, sample_ts_utc: "2026-01-05 08:00:10+00", elapsed_s: 10, _kafka_partition: 1, _kafka_offset: 10}
+      - input: ref('int_lake_offset_prefix')
+        rows:
+          - {source: mes_production, kafka_partition: 0, last_contiguous_offset: 3}
+          - {source: telemetry, kafka_partition: 1, last_contiguous_offset: 10}
+    expect:
+      rows:
+        - {line_code: SMT-02, metric_name: peak_temp_c, baseline_n: 3, center: 245, mr_bar: 1.5}

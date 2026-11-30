@@ -1,6 +1,6 @@
 # Architecture
 
-Status: planned design. No code yet.
+Status: infrastructure services, the simulator, Debezium CDC and `lake-sink` run (`docker-compose.yml`), verified on a clean `smoke` replay. The Airflow DAG `smt_pipeline` (Step 7) runs the Bronze loader and `dbt build` every 5 minutes, verified on a `smoke` replay at `--speed 60`. The dashboard and report are planned design.
 
 ## Domain in one minute
 
@@ -21,7 +21,7 @@ simulator ── INSERT/UPDATE ──> postgres-oltp ── logical replication 
                                                       │
                                                  lake-sink ──> RustFS  s3://smt-lake/  (Parquet)
                                                                   │
-                             Airflow DAG smt_pipeline: load_bronze ─> dbt silver ─> dbt gold
+                             Airflow DAG smt_pipeline: load_bronze ─> run_dbt
                                                                   │
                                             postgres-dwh (bronze, silver, gold)
                                                                   │
@@ -30,20 +30,25 @@ simulator ── INSERT/UPDATE ──> postgres-oltp ── logical replication 
 
 ## Services
 
-| Service | Role | Memory limit |
-|---|---|---|
-| `postgres-oltp` | 5 source tables, `wal_level=logical` | 0.5 GB |
-| `postgres-dwh` | Warehouse; also hosts Airflow metadata in a separate database | 1.5 GB |
-| `kafka` | Single broker, KRaft | 1.2 GB |
-| `connect` | Debezium PostgreSQL connector | 1.0 GB |
-| `rustfs` | S3-compatible storage | 0.5 GB |
-| `airflow` | All Airflow processes, LocalExecutor | 2.5 GB |
-| `lake-sink` + `simulator` | Python containers | 0.5 GB total |
-| `dashboard` | Streamlit | 0.5 GB |
+| Service | Role | Image | Limit (MiB) |
+|---|---|---|---|
+| `postgres-oltp` | 5 source tables (`docker/postgres-oltp/init.sql`), `wal_level=logical` | `postgres:16.16-alpine` | 384 |
+| `postgres-dwh` | Warehouse; Airflow metadata in database `airflow` | `postgres:16.16-alpine` | 1024 |
+| `kafka` | Single broker, KRaft, heap 512 MiB | `apache/kafka:4.3.2` | 1024 |
+| `connect` | Debezium, heap 512 MiB | `quay.io/debezium/connect:3.7.1.Final` | 1024 |
+| `rustfs` | S3-compatible storage | `rustfs/rustfs:1.0.6` | 512 |
+| `airflow` | One container (`standalone`), LocalExecutor; dbt Core and the project code each in their own venv | `smt-trace/airflow:0.1.0` (`docker/airflow/Dockerfile`, `FROM apache/airflow:3.3.2-python3.12`) | 2560 |
+| `simulator` | One-shot replay, Compose profile `tools` (`docker compose run`) | `smt-trace/simulator:0.1.0` (`docker/simulator/Dockerfile`, `python:3.12.12-slim-bookworm`) | 256 |
+| `lake-sink` | Kafka → Parquet on RustFS (`src/smt_trace/sink/`) | `smt-trace/lake-sink:0.1.0` (`docker/lake-sink/Dockerfile`) | 256 |
+| `dashboard` | Python container, not built yet | | 256 reserved |
 
-Total is about 8.2 GB. JVM services (`kafka`, `connect`) also need explicit heap settings below their limits. Every service needs a health check so `docker compose up -d --wait` is meaningful.
+Infrastructure limits total 6528 MiB; with the simulator, `lake-sink` and the dashboard reservation, 7296 MiB. Measured idle after a `smoke` replay: `lake-sink` 56 MiB, `connect` 590 MiB, `kafka` 460 MiB. Docker had 7.6 GiB when this was set, shared with any other running containers. Do not raise a limit without checking the total.
 
-Image versions are chosen and pinned in Phase 1. RustFS is the least proven component: verify bucket creation, put, list and get with `boto3` before building on it. Use only plain S3 API calls so the storage stays replaceable.
+Every service has a health check, so `docker compose up -d --wait` is meaningful. Host ports bind to `127.0.0.1` only. Host code must connect to `127.0.0.1`, not `localhost`: `localhost` tries IPv6 first and each connection stalls about 10 s. Containers use service names (`kafka:19092`, `rustfs:9000`).
+
+Airflow has no login screen (local use only). The DWH roles and schemas come from `docker/postgres-dwh/init.sh`, which runs only on an empty volume.
+
+RustFS passed `scripts/check_rustfs.py` (create bucket, put, list, get Parquet, delete) with path-style addressing and default `boto3` checksums. Use only plain S3 API calls so the storage stays replaceable.
 
 ## Kafka topics
 
@@ -52,7 +57,11 @@ Image versions are chosen and pinned in Phase 1. RustFS is the least proven comp
 | `smt.public.<table>` (5 topics) | Debezium, `topic.prefix=smt` | `id` |
 | `smt.telemetry.reflow` | simulator | `line_code` (keeps per-line order) |
 
+The simulator creates `smt.telemetry.reflow` with 2 partitions if it is missing. With the default partitioner both keys (`SMT-02`, `SMT-03`) hash to partition 1, so partition 0 stays empty. That is harmless; consumers must not assume one line per partition.
+
 ## Debezium settings that matter
+
+Connector `smt-oltp`, registered by `scripts/register_connector.py` (config in `src/smt_trace/cdc.py`; `PUT /connectors/smt-oltp/config`, so a rerun is safe). Replication slot and publication are both `smt_oltp` (`publication.autocreate.mode=filtered`). Register it **before** the simulator: `snapshot.mode=initial` on non-empty tables captures only their final state, so the recipe history would be lost. CDC topics are created by Connect with 1 partition. `tombstones.on.delete=false`.
 
 - `plugin.name=pgoutput`, and each source table has `REPLICA IDENTITY FULL`.
 - `decimal.handling.mode=double`. The default encodes `NUMERIC` as base64 bytes.
@@ -64,9 +73,11 @@ Image versions are chosen and pinned in Phase 1. RustFS is the least proven comp
 
 ## Lake sink
 
-A small Python consumer, not a Kafka Connect S3 sink.
+A small Python consumer, not a Kafka Connect S3 sink. Consumer group `smt-lake-sink`.
 
-- Buffers per source and flushes on row count or age.
+- Subscribes by regex to the 6 topics, so it can start before they exist (metadata refresh 10 s, `auto.offset.reset=earliest`).
+- One buffer for all sources; flushes at 20,000 rows or 30 s age, and on SIGTERM.
+- Files hold the raw messages. Columns: `kafka_topic`, `kafka_partition`, `kafka_offset`, `kafka_timestamp_ms`, `key`, `value` (the JSON as received). zstd compression.
 - Object key: `<source>/dt=YYYY-MM-DD/hour=HH/<topic>-<partition>-<first_offset>-<last_offset>.parquet`.
 - `dt` and `hour` come from **simulated business time** converted to UTC, never from audit columns:
 
@@ -79,22 +90,31 @@ A small Python consumer, not a Kafka Connect S3 sink.
 | `erp_material_batch` | `status_changed_at_utc` |
 | `maintenance_log` | `recorded_at_utc` |
 
-- A flush spanning two hours writes two files.
-- Offsets are committed **only after** the upload succeeds. Delivery is at-least-once, so duplicates are possible and Silver removes them.
+- `*_local` columns arrive as epoch micros of plant time; the sink subtracts 8 h (Asia/Singapore, no DST). A delete event (`op='d'`) uses `before`.
+- A flush spanning two hours writes two files (one file per topic, partition and hour of a flush).
+- Offsets are committed **only after** every upload of a flush succeeds (synchronous commit of `last + 1`). A failed flush exits non-zero; the container restarts and re-reads. On partition revoke the buffer for those partitions is dropped and re-read. Delivery is at-least-once, so duplicates are possible and Silver removes them.
+- Health check: the loop touches `/tmp/lake-sink.alive`; Compose requires it to be under a minute old.
+- `scripts/check_lake.py` verifies a replay: sink caught up, no missing offsets, file names match contents, CDC ids match OLTP, SMT-03 recipe `v1 → v2 → v3`.
 
 ## Orchestration
 
-DAG `smt_pipeline`: `schedule` every 5 minutes, `catchup=False`, `max_active_runs=1`.
+DAG `smt_pipeline` (`airflow/dags/smt_pipeline.py`, wiring only): `schedule` every 5 minutes, `catchup=False`, `max_active_runs=1`, no retries (the next run is the retry, and a failure stays visible), `execution_timeout` 30 min. Paused at creation; unpause it once (runbook).
 
-1. `load_bronze`: list lake objects, load those missing from the manifest.
-2. `dbt_build_silver`
-3. `dbt_build_gold`
+1. `load_bronze`: `@task.external_python` in `/home/airflow/smt-venv`. Calls `smt_trace.loader.load_from_env()`, which wraps `load_new_files`: it lists lake objects and loads those missing from the manifest ([data-model.md](data-model.md#bronze-schema-bronze)). It raises when `success` is false; otherwise it returns the counts (XCom).
+   - Its log starts with an ERROR-level `ModuleNotFoundError: No module named 'pendulum'`. That is harmless: `external_python` probes the target venv for `pendulum` before running, and the venv deliberately does not have it. The loader output follows it.
+2. `run_dbt`: `BashOperator` running `/home/airflow/dbt-venv/bin/dbt build` (seeds, Silver, Gold, data and unit tests). A non-zero exit fails the task. `dbt build` already skips models downstream of a failed test, so a single task is enough.
 
+- **Two venvs in the Airflow image**, so Airflow's own packages are never touched. `smt-venv` is built by `uv sync --frozen --no-dev --no-editable` from `uv.lock`. The code is copied in, not mounted, so rebuild the image after changing `src/` (`docker compose build airflow`). The image build context is the repository root. The container gets the RustFS settings (`S3_ENDPOINT_URL=http://rustfs:9000`, keys) and depends on `rustfs` being healthy.
+- **Baseline freeze is race-free.** `spc_limits` freezes only once the gap-free Kafka offset prefix (`silver.int_lake_offset_prefix`) of both MES and telemetry contains a board that started after the baseline end. Lake files can arrive out of order (MES before telemetry, several files per flush), so "one board past h8" is not enough ([spc-and-evidence.md](spc-and-evidence.md#control-limits-individuals-and-moving-range)).
 - Scheduling is by wall clock and independent of simulated time. Each run processes whatever is new.
 - No Airflow backfill. To reprocess, delete manifest rows and run again (command arrives in Phase 4).
 - `max_active_runs=1` keeps a single writer for the loader and incremental models.
-- dbt runs from its own virtual environment inside the Airflow image to avoid dependency conflicts.
-- The run's dbt test outcome is recorded so the report can warn about unvalidated data.
+- dbt runs from its own virtual environment inside the Airflow image to avoid dependency conflicts: `/home/airflow/dbt-venv/bin/dbt` (not on PATH). `dbt-core 1.12.7`, `dbt-postgres 1.11.0`, with every transitive dependency pinned in `docker/airflow/dbt-requirements.txt` (compiled by `uv pip compile` from `dbt-requirements.in`). No dbt packages.
+- The project `dbt/` is mounted read-only at `/opt/airflow/dbt`. `DBT_PROJECT_DIR` and `DBT_PROFILES_DIR` point there; artifacts go to `/tmp/dbt/target` and `/tmp/dbt/logs`. `dbt/profiles.yml` reads the `POSTGRES_DWH_*` variables (Compose sets them to `postgres-dwh:5432`).
+- Models go to schemas exactly `silver` and `gold` (`generate_schema_name` override); seeds go to `gold`.
+- Measured: container peak 1258 MiB during a manual `dbt build` on `smoke` (Step 6); 1.69 GiB during a full DAG run on `smoke` (Step 7, scheduler, API server and task processes included; limit 2560 MiB).
+- A manual `dbt build` or loader run while the DAG is active is a second writer (and shares `/tmp/dbt/target`). Pause the DAG first.
+- Planned (Phase 2, data quality page): record the run's dbt test outcome so the report can warn about unvalidated data. Today it is only visible as the `run_dbt` task state and log.
 
 ## Repository layout
 
@@ -105,7 +125,8 @@ docker-compose.yml   .env.example
 docker/              Dockerfiles, init SQL, connector config
 src/smt_trace/
   common/            config, UnitOfWork, ResultObject
-  simulator/         sink/   loader/   services/   report/
+  cdc.py             Debezium connector config and registration
+  simulator/         sink/   loader/ (Bronze)   services/   report/
 dbt/                 models/silver, models/gold, seeds, tests
 airflow/dags/
 dashboard/

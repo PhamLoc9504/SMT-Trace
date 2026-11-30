@@ -1,0 +1,36 @@
+[project]
+name = "smt-trace"
+version = "0.1.0"
+description = "SMT reflow production deviation investigation platform"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "boto3>=1.44.12",
+    "confluent-kafka>=2.16.2",
+    "psycopg[binary]>=3.3.9",
+    "pyarrow>=26.0.1",
+    "pyyaml>=6.0.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+link-mode = "copy"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs the running Docker stack"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]

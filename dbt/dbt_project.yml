@@ -1,0 +1,33 @@
+name: smt_trace
+version: "0.1.0"
+config-version: 2
+profile: smt_trace
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  smt_trace:
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table
+
+seeds:
+  smt_trace:
+    +schema: gold
+    spc_baseline:
+      +column_types:
+        baseline_start_utc: timestamptz
+        baseline_end_utc: timestamptz
+    spec_limits:
+      +column_types:
+        lsl: double precision
+        usl: double precision

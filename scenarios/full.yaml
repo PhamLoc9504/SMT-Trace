@@ -1,0 +1,59 @@
+# Full preset: 120 simulated hours, both lines. Times are hours after start_utc.
+# Baseline window h0-8 has no changes.
+seed: 20260105
+start_utc: "2026-01-05T00:00:00Z"
+duration_h: 120
+speed: max
+board_interval_min: 2
+product_code: PCB-X72
+
+lines:
+  - {line_code: SMT-02, offset_min: 0}
+  - {line_code: SMT-03, offset_min: 1}
+
+recipe:
+  peak_setpoint_c: 245
+  soak_setpoint_c: 190
+  conveyor_speed_cm_min: 80
+  changed_by: pe.lam.tq
+
+recipe_changes:
+  - {at_h: 30, line_code: SMT-03, peak_setpoint_c: 252, changed_by: pe.vo.hn}
+  - {at_h: 38, line_code: SMT-03, peak_setpoint_c: 245, changed_by: pe.vo.hn}
+
+batch_starts:
+  - {at_h: 0, line_codes: [SMT-02]}
+  - {at_h: 0, line_codes: [SMT-03]}
+  - {at_h: 12, line_codes: [SMT-02]}
+  - {at_h: 18, line_codes: [SMT-03]}
+  - {at_h: 29.75, line_codes: [SMT-02, SMT-03]}
+  - {at_h: 44, line_codes: [SMT-02]}
+  - {at_h: 50, line_codes: [SMT-03]}
+  - {at_h: 66, line_codes: [SMT-02]}
+  - {at_h: 72, line_codes: [SMT-03]}
+  - {at_h: 88, line_codes: [SMT-02]}
+  - {at_h: 94, line_codes: [SMT-03]}
+  - {at_h: 110, line_codes: [SMT-02]}
+  - {at_h: 116, line_codes: [SMT-03]}
+
+maintenance:
+  - {at_h: 20, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: PREVENTIVE,
+     description: Conveyor chain lubrication and edge rail inspection, duration_min: 30}
+  - {at_h: 21, line_code: SMT-03, equipment_code: OVEN-SMT03, event_type: PREVENTIVE,
+     description: Conveyor chain lubrication and edge rail inspection, duration_min: 30}
+  - {at_h: 44.5, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: PREVENTIVE,
+     description: Exhaust filter check and thermocouple wiring inspection, duration_min: 30}
+  - {at_h: 45.5, line_code: SMT-03, equipment_code: OVEN-SMT03, event_type: PREVENTIVE,
+     description: Exhaust filter check and thermocouple wiring inspection, duration_min: 30}
+  - {at_h: 68.5, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: PREVENTIVE,
+     description: Conveyor chain lubrication and edge rail inspection, duration_min: 30}
+  - {at_h: 69.5, line_code: SMT-03, equipment_code: OVEN-SMT03, event_type: PREVENTIVE,
+     description: Conveyor chain lubrication and edge rail inspection, duration_min: 30}
+  - {at_h: 92.5, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: PREVENTIVE,
+     description: Exhaust filter check and thermocouple wiring inspection, duration_min: 30}
+  - {at_h: 93.5, line_code: SMT-03, equipment_code: OVEN-SMT03, event_type: PREVENTIVE,
+     description: Exhaust filter check and thermocouple wiring inspection, duration_min: 30}
+  - {at_h: 116.5, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: PREVENTIVE,
+     description: Conveyor chain lubrication and edge rail inspection, duration_min: 30}
+  - {at_h: 117.5, line_code: SMT-03, equipment_code: OVEN-SMT03, event_type: PREVENTIVE,
+     description: Conveyor chain lubrication and edge rail inspection, duration_min: 30}
