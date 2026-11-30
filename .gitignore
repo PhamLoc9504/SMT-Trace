@@ -12,3 +12,4 @@ dbt/logs/
 dbt/dbt_packages/
 .claude/settings.local.json
 dbt-docs.html
+.dbt-venv/

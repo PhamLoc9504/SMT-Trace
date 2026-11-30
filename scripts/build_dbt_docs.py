@@ -6,13 +6,14 @@ Run `dbt docs generate` in the Airflow container and copy both files to dbt/targ
     uv run python scripts/build_dbt_docs.py
 
 Prints every model, source, seed or column without a description, and every column that is
-declared in yml but missing in the database.
+declared in yml but missing in the database, and then exits 1 (CI gates on it).
 """
 
 import argparse
 import html
 import json
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -388,7 +389,7 @@ def build_page(manifest: dict, catalog: dict) -> tuple[str, list[str]]:
     return page, check_docs(nodes)
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--target", type=Path, default=Path("dbt/target"))
     parser.add_argument("--out", type=Path, default=Path("dbt-docs.html"))
@@ -403,9 +404,10 @@ def main() -> None:
         print(f"{len(problems)} documentation gap(s):")
         for p in problems:
             print(f"  - {p}")
-    else:
-        print("every model, source, seed and column is documented")
+        return 1
+    print("every model, source, seed and column is documented")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

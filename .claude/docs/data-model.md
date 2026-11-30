@@ -1,6 +1,6 @@
 # Data model
 
-Status: planned design. Column lists are the starting contract; update this file when they change.
+Status: built through Phase 1 Step 8 (OLTP, Bronze, Silver, Gold incl. `mart_capability`). Rows marked Phase 2/3 are planned design; update this file when column lists change.
 
 ## Constraint policy
 
@@ -144,11 +144,21 @@ Built (Step 6) in `dbt/models/silver/`, all materialized as tables:
 | `fct_qc_inspection` | one inspection, with lateness in simulated minutes | built (full table) |
 | `spc_limits` | line, product, metric (frozen, insert-only incremental) | built |
 | `spc_points` | board, metric, with rule flags | built |
-| `mart_capability` | line, product, metric, recipe version | Step 8 |
+| `fct_maintenance_event` | one maintenance event (current state of `stg_maintenance_log`, so the dashboard reads Gold only) | built (Step 8) |
+| `mart_capability` | line, product, metric, recipe window (`window_seq`) | built (Step 8, full table) |
 | `mart_data_quality` | source and check | Phase 2 |
 | `mart_incident_evidence` | one evidence item | Phase 3 |
 
 Gold models carry both the `id` (joins) and the business code (display).
+
+### Capability windows (`mart_capability`)
+
+- Windows come from the data, never from ground truth. Every distinct `dim_recipe.valid_from_utc` of a product, on any line, starts a window; `lead()` gives its end, which is null while the window is open. `window_seq` numbers them 1..n per product.
+- Every line is measured in every window. A line whose recipe did not change is split at the other line's change, so the two lines are compared over the same time.
+- The line's recipe version comes from the `dim_recipe` row covering the window start. Windows begin at every version start, so one version covers a whole window.
+- Points: `board_metrics_long(fct_board_reflow)`, reliable boards only, as in SPC. The moving range restarts in each window.
+- Columns: `line_code, product_code, metric_name, window_seq, window_start_utc, window_end_utc, recipe_version_key, recipe_code, recipe_version, peak_setpoint_c, sample_n, mean, sigma, min_value, max_value, lsl, usl, unit, cp, cpu, cpl, cpk`. Formulas: [spc-and-evidence.md](spc-and-evidence.md#capability).
+- On `smoke` there are 3 windows (h0-12, h12-18, h18-open) × 2 lines × 4 metrics, so 24 rows.
 
 ### SCD2 construction
 
@@ -183,7 +193,7 @@ In `dbt/seeds/`, loaded into `gold`: `dim_line`, `dim_product`, `spec_limits` (p
 
 ## Integrity checks
 
-- dbt tests (`dbt build` runs 160 nodes: seeds, models, data tests, 7 unit tests): `not_null` and `unique` on keys and business codes, `relationships` for every logical reference (telemetry → MES is the singular test `assert_telemetry_has_mes_board`, scoped to the MES complete-through watermark, because while streaming telemetry can land before its MES row), accepted values for statuses, results, `op` and metric names, SCD2 overlap and single current version, dedup effectiveness (`unique_combination` on `id`, `_source_lsn`), no hard-delete events. Custom generic tests live in `dbt/tests/generic/`; no dbt packages are used.
+- dbt tests (`dbt build` runs 185 nodes: seeds, models, data tests, 9 unit tests; Step 8 added `mart_capability`, `fct_maintenance_event`, their key and relationship tests, 2 capability unit tests and the singular test `assert_capability_cpk_not_above_cp`): `not_null` and `unique` on keys and business codes, `relationships` for every logical reference (telemetry → MES is the singular test `assert_telemetry_has_mes_board`, scoped to the MES complete-through watermark, because while streaming telemetry can land before its MES row), accepted values for statuses, results, `op` and metric names, SCD2 overlap and single current version, dedup effectiveness (`unique_combination` on `id`, `_source_lsn`), no hard-delete events. Custom generic tests live in `dbt/tests/generic/`; no dbt packages are used.
 - **Schema check** (`scripts/check_schema.py`, `smt_trace.common.schema_check`): fails **only** if a `FOREIGN KEY` exists in a project schema (OLTP `public`; DWH `bronze`, `silver`, `gold`). Airflow's metadata database is not checked.
 
 ```sql

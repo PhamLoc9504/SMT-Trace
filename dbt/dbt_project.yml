@@ -8,6 +8,10 @@ seed-paths: ["seeds"]
 test-paths: ["tests"]
 macro-paths: ["macros"]
 
+vars:
+  # Fewest points for a reported Cp/Cpk (proposed). Unit tests lower it.
+  capability_min_n: 25
+
 flags:
   send_anonymous_usage_stats: false
 

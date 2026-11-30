@@ -93,10 +93,11 @@ All OLTP writes go through repository functions that take a `UnitOfWork` and an 
 | Level | Scope | Needs the stack |
 |---|---|---|
 | Unit (`uv run pytest`) | deterministic ids and data, audit column handling, metric and SPC math, UnitOfWork rollback, report validator | no |
-| dbt tests | keys, relationships, SCD2, dedup, soft and hard delete | DWH |
+| dbt tests | keys, relationships, SCD2, dedup, soft and hard delete, capability math (unit tests) | DWH |
+| Dashboard (`AppTest`) | every tab renders without exception or error box; error state without a database | DWH |
 | Schema check | no `FOREIGN KEY` in project schemas; it checks nothing else ([query](data-model.md#integrity-checks)) | OLTP and DWH |
-| E2E (`scripts/smoke_e2e.py`) | replay `smoke`, run the pipeline, compare Gold with ground truth, rerun loader and confirm no new rows | yes |
-| CI (GitHub Actions) | `ruff`, unit tests, `dbt parse` | no |
+| E2E (`scripts/smoke_e2e.py`) | Gold and the dashboard against the preset and ground truth (S1 window, control line, Cpk, shared batch); lake fully in Bronze (a loader rerun loads nothing); `--reset` replays `smoke` first | yes |
+| CI (GitHub Actions, `.github/workflows/ci.yml`) | `ruff`, `pytest -m "not integration"`, `dbt build` on empty Postgres service containers (all dbt tests and unit tests), docs completeness, no FK | Postgres service containers only |
 
 Report failures with their output. Do not weaken a test or a ground-truth value to make a run pass.
 

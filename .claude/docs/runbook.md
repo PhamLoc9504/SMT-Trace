@@ -1,6 +1,6 @@
 # Runbook
 
-Status: setup, stack start, the checks below, the simulator, CDC, the lake sink, the Bronze loader, dbt and the Airflow DAG are verified (Phase 1 Step 7). Commands marked **planned** do not work yet.
+Status: setup, stack start, the checks below, the simulator, CDC, the lake sink, the Bronze loader, dbt, the Airflow DAG, the dashboard, `smoke_e2e.py` and the CI steps are verified (Phase 1 complete). Commands marked **planned** do not work yet.
 
 ## Machine facts (checked 2026-11-27)
 
@@ -36,7 +36,7 @@ docker compose ps
 uv run --env-file .env python scripts/register_connector.py
 ```
 
-Order for a clean replay: `down -v` → `build airflow lake-sink simulator` → `up -d --wait` → register → unpause the DAG → simulator → `check_lake.py` → wait for a green DAG run after the sink caught up (or trigger one).
+Order for a clean replay: `down -v` → `build airflow lake-sink simulator dashboard` → `up -d --wait` → register → unpause the DAG → simulator → `check_lake.py` → wait for a green DAG run after the sink caught up (or trigger one). `scripts/smoke_e2e.py --reset` runs exactly this order, then checks the result ([Smoke e2e](#smoke-e2e-scriptssmoke_e2epy)).
 
 Pipeline (Airflow DAG `smt_pipeline`: `load_bronze` then `run_dbt`, every 5 minutes; paused at creation, so unpause it once per fresh volume):
 
@@ -69,6 +69,7 @@ It refuses to start when any OLTP table already has rows; reset first. From the 
 ## Verify
 
 ```powershell
+uv run --env-file .env python scripts/smoke_e2e.py   # end-to-end: the whole S1 story in 8 checks
 uv run ruff check .
 uv run --env-file .env pytest                        # includes database tests
 uv run --env-file .env python scripts/check_rustfs.py
@@ -82,6 +83,54 @@ docker stats --no-stream
 
 Without `--env-file .env`, database tests are skipped.
 
+### Smoke e2e (`scripts/smoke_e2e.py`)
+
+Read-only by default. It checks the running stack against the preset (`--preset smoke`, the default, or `full`) and against `scenarios/ground_truth.yaml`, which a verification script may read. Nothing is hard-coded except the thresholds below. Takes about 10 s.
+
+| Check | Passes when |
+|---|---|
+| pipeline complete | every lake file is in `bronze.load_manifest` (a loader rerun would load 0 files), and `fct_board_reflow` has the preset's board count (1440) |
+| spc_limits frozen | 2 lines × 4 metrics, every `baseline_n` = 240 |
+| S1 window, affected line | every SMT-03 `peak_temp_c` point in the ground-truth window (h12-18) is recipe v2 and flags rule 1 (180/180) |
+| S1 window, control line | SMT-02 has 0 rule-1 points in the same window (0/180) |
+| capability (Cpk) | a `mart_capability` window equals the S1 window exactly; SMT-03 Cpk < 0 and SMT-02 Cpk > 1.0 there |
+| shared batch ruled out | exactly one batch starts on both lines in the 30 min before the window (`SP-0003` on smoke), and SMT-02 has 0 % rule 1 with it |
+| no foreign keys | OLTP and DWH |
+| dashboard | `/_stcore/health` is `ok`, `/` returns 200; the deployed `dashboard/*.py` and `services/gold.py` match the repo (SHA-256 inside the container); `AppTest` on the host renders 3 tabs without an error |
+
+Exit codes: 0 means all pass, 1 means a check failed (the table says why), 2 means a setup error (`.env` not loaded, or a `--reset` step failed).
+
+`--reset` **deletes all local data**, then runs the clean replay order:
+1. `down -v`, then build airflow, lake-sink, simulator and dashboard;
+2. `up -d --wait`, then register the connector and unpause the DAG;
+3. replay the preset, then `check_lake.py`;
+4. trigger the run `smoke_e2e__<utc>` and wait until it is `success` (up to 20 min; it may queue behind a scheduled run);
+5. run the checks.
+
+Measured on `smoke`: 3.8 min in total (3.7 min reset, replay and DAG run, then about 10 s of checks), with results identical to the stack before the reset.
+
+## CI (`.github/workflows/ci.yml`)
+
+Runs on every push and pull request: one `ubuntu-24.04` job with two `postgres:16.16-alpine` service containers (OLTP on 5433, DWH on 5434, throwaway password `ci`). There is no Kafka, RustFS, Airflow or simulator; the full pipeline is the job of `smoke_e2e.py`. The actions are pinned by commit SHA (checkout v7.0.1, setup-uv v10.4.0); uv 0.13.10.
+
+1. `uv sync --frozen`, then `ruff check .`, then `pytest -m "not integration"` (every DB or stack test is marked `integration`).
+2. Apply `docker/postgres-oltp/init.sql`, then create the Bronze tables with the loader's own `ensure_schema`.
+3. dbt in `.dbt-venv` from `docker/airflow/dbt-requirements.txt` (the same pins as the Airflow image). Then `dbt build` on empty Bronze: seeds, models, data tests and all 9 unit tests (185 nodes).
+4. `dbt docs generate`, then `build_dbt_docs.py`, which exits 1 on any documentation gap. Then `check_schema.py` (no FK in the real OLTP DDL or the dbt-built DWH).
+
+Reproduce the database part locally against a throwaway Postgres (it must not be the stack's DWH):
+
+```powershell
+docker run --rm -d --name smt-ci-pg -p 127.0.0.1:55432:5432 --memory 256m -e POSTGRES_USER=dwh -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=dwh postgres:16.16-alpine
+docker exec smt-ci-pg psql -U dwh -d dwh -c "create role oltp login password 'ci'" -c "create database oltp owner oltp"
+Get-Content docker/postgres-oltp/init.sql -Raw | docker exec -i smt-ci-pg psql -U oltp -d oltp -v ON_ERROR_STOP=1 -q
+# dbt from the Airflow image, with its own target and log paths so the DAG's files are untouched:
+docker compose exec -e POSTGRES_DWH_HOST=host.docker.internal -e POSTGRES_DWH_PORT=55432 -e POSTGRES_DWH_PASSWORD=ci -e DBT_TARGET_PATH=/tmp/dbt-ci/target -e DBT_LOG_PATH=/tmp/dbt-ci/logs airflow /home/airflow/dbt-venv/bin/dbt build
+docker rm -f smt-ci-pg
+```
+
+The Bronze tables must exist before `dbt build`. Create them with `ensure_schema`, run with `POSTGRES_DWH_PORT=55432` and `POSTGRES_DWH_PASSWORD=ci`.
+
 ## Ports
 
 All bound to `127.0.0.1`. Use that address, not `localhost`.
@@ -94,7 +143,7 @@ All bound to `127.0.0.1`. Use that address, not `localhost`.
 | DWH PostgreSQL | 127.0.0.1:5434 |
 | Kafka | 127.0.0.1:9092 |
 | Kafka Connect REST | http://127.0.0.1:8083 |
-| Dashboard (planned) | http://127.0.0.1:8501 |
+| Dashboard | http://127.0.0.1:8501 |
 
 ## dbt
 
@@ -107,9 +156,23 @@ docker compose exec airflow /home/airflow/dbt-venv/bin/dbt build -s gold
 docker compose exec airflow /home/airflow/dbt-venv/bin/dbt build --full-refresh -s spc_limits+   # re-baseline only
 ```
 
-**Docs page.** `dbt docs generate`, copy `manifest.json` and `catalog.json` from `/tmp/dbt/target` to `dbt/target/`, then `uv run python scripts/build_dbt_docs.py` writes `dbt-docs.html` (offline, gitignored; template `scripts/dbt_docs_template.html`). It lists every model, source, seed or column without a description; keep that list empty. Commands: [walkthrough A8](walkthrough.md#a8-sơ-đồ-lineage-bronze--silver--gold).
+**Docs page.** `dbt docs generate`, copy `manifest.json` and `catalog.json` from `/tmp/dbt/target` to `dbt/target/`, then `uv run python scripts/build_dbt_docs.py` writes `dbt-docs.html` (offline, gitignored; template `scripts/dbt_docs_template.html`). It lists every model, source, seed or column without a description and then exits 1 (CI fails on it); keep that list empty. Commands: [walkthrough A8](walkthrough.md#a8-sơ-đồ-lineage-bronze--silver--gold).
 
 Run these from PowerShell. Git Bash rewrites `/home/...` into a Windows path (`exec: "E:/git/Git/home/...": no such file`); there, prefix the command with `MSYS_NO_PATHCONV=1`.
+
+## Dashboard
+
+Starts with the stack. Open http://127.0.0.1:8501 (three tabs: SPC charts, root cause timeline, capability; metric selector and "Refresh data" in the sidebar). Data is cached for 60 s.
+
+```powershell
+docker compose build dashboard              # after changing src/, dashboard/ or the lock file
+docker compose up -d --wait dashboard
+docker compose logs dashboard --tail 20     # prints "URL: http://127.0.0.1:8501"
+docker stats --no-stream smt-trace-dashboard-1
+docker compose exec dashboard cat /sys/fs/cgroup/memory.peak   # peak bytes since the container started
+# From the host instead (port 8502, so it does not clash with the container):
+uv run --env-file .env streamlit run dashboard/app.py --server.address 127.0.0.1 --server.port 8502
+```
 
 ## Stop and reset
 
@@ -152,3 +215,14 @@ A reset is required before a new replay.
 | OLTP tables missing after changing `docker/postgres-oltp/init.sql` | the init script runs only on an empty volume: `docker compose down -v` |
 | Simulator runs old code or presets | rebuild: `docker compose build simulator` |
 | Disk full | `docker system df`; confirm the disk image is on `E:` |
+| Dashboard shows a red "query failed: ..." box | the DWH is down or a Gold table is missing (no `dbt build` yet on a fresh volume): `docker compose ps postgres-dwh`, run the DAG |
+| Dashboard shows "No ... yet: run the pipeline" | Gold is empty; finish a replay and a green DAG run. No control limits means the baseline gate is not met yet (see "No control limits") |
+| Dashboard shows old numbers | cache of 60 s: press "Refresh data" in the sidebar |
+| Dashboard runs old code | `docker compose build dashboard`, then `docker compose up -d --wait dashboard` |
+| Capability card shows "–" | fewer than 25 points in that window (`capability_min_n`) |
+| `smoke_e2e`: "dashboard image is stale" | the container runs older `dashboard/` or `services/gold.py` than the repo: `docker compose build dashboard`, `docker compose up -d --wait dashboard` |
+| `smoke_e2e`: "lake file(s) not in Bronze yet" or wrong board count | the pipeline has not caught up: wait for (or trigger) a green DAG run; after a partial replay, use `--reset` |
+| `smoke_e2e`: setup error, variable not set | run it with `uv run --env-file .env ...` |
+| `smoke_e2e --reset`: DAG run failed or timed out | Airflow UI → run `smoke_e2e__<utc>` → task logs; then `airflow dags list-runs smt_pipeline` |
+| CI red on "documented" | a new model, column or source has no description; `build_dbt_docs.py` lists it |
+| `dashboard` unhealthy or restarting (exit 137) | memory: `docker stats`; the limit is 256 MiB, a browser session uses about 131 MiB |

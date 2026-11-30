@@ -1,6 +1,6 @@
 # SPC, evidence, dashboard and AI report
 
-Status: board metrics, `spc_limits` and `spc_points` are built (Step 6, dbt). Capability, incidents, evidence, dashboard and report are planned. Thresholds marked "proposed" should be tuned against ground truth and updated here.
+Status: board metrics, `spc_limits` and `spc_points` are built (Step 6, dbt). `mart_capability` and the dashboard (SPC, timeline and capability tabs) are built (Step 8). Incidents, evidence and the report are planned. Thresholds marked "proposed" should be tuned against ground truth and updated here.
 
 ## Board metrics (`fct_board_reflow`)
 
@@ -61,14 +61,30 @@ Verified on `smoke`: `SMT-02` rule 1 on 0.00-0.69 % of points per metric, longes
 
 ## Capability
 
-Planned for Step 8 (`mart_capability`, with the SPC page). Within-window `sigma` from the average moving range:
+`gold.mart_capability` (Step 8): one row per line, product, metric and **recipe window** (windows defined in [data-model.md](data-model.md#capability-windows-mart_capability)). Within-window `sigma` from the average moving range:
 
 ```
-Cp  = (USL - LSL) / (6 * sigma)
-Cpk = min(USL - mean, mean - LSL) / (3 * sigma)
+sigma = mean(|x_i - x_(i-1)|) / 1.128     moving range restarts in each window
+Cp    = (USL - LSL) / (6 * sigma)
+Cpu   = (USL - mean) / (3 * sigma)
+Cpl   = (mean - LSL) / (3 * sigma)
+Cpk   = min(Cpu, Cpl)                     least() ignores nulls
 ```
 
-One-sided metrics (ramp rate) report Cpk only: `(USL - mean) / (3 * sigma)`. Show sample size next to every value, and no value for fewer than 25 points (proposed).
+- One-sided metrics (ramp rate, no LSL): `cp` and `cpl` are null, `cpk = cpu`.
+- No index below `capability_min_n` points (var in `dbt_project.yml`, 25, proposed); `sample_n` and `mean` are still reported. Indices are rounded to 3 decimals.
+- Windows are cut at recipe changes, not at incidents: incident detection is Phase 3, and ground truth may not enter the warehouse.
+- Unit tests: `capability_splits_windows_at_any_recipe_change` (Cp 1.88, Cpk 1.253 → -0.752 by hand), `capability_one_sided_and_small_sample`. Singular test: Cpk never exceeds Cp.
+
+Verified on `smoke` (peak temperature, Cpk; spec 235-250 °C, illustrative):
+
+| Window | `SMT-02` (v1 throughout) | `SMT-03` |
+|---|---|---|
+| W1 h0-12 | 1.186 (n 360) | 1.329 (v1, n 360) |
+| W2 h12-18 | 1.386 (n 180) | **-0.655** (v2 252 °C, mean 252.46, n 180) |
+| W3 h18-open | 1.264 (n 180) | 1.256 (v3, n 180) |
+
+TAL stays inside its spec: `SMT-03` Cpk 2.374 → 2.113 → 2.369 while the mean moves 61.6 → 73.7 s. Soak time and ramp rate do not change.
 
 ## Incident detection (Phase 3)
 
@@ -109,6 +125,24 @@ The mart states observations, not verdicts. When both lines are affected (S2), b
 | AI investigation | report with clickable evidence ids | 3 |
 
 The dashboard reads Gold only, through service functions returning `ResultObject`. Show business codes, not UUIDs. Show an explicit empty or error state instead of a blank chart.
+
+Phase 1 page as built (`dashboard/app.py`, one page with three tabs; the sidebar metric selector drives all of them):
+
+1. **SPC charts (I-MR):** one I chart per line with the frozen CL, UCL and LCL (dashed), illustrative LSL/USL (dotted) and recipe-change markers. Rule 1 points are red `x`, rule 2-4 points amber diamonds. The MR chart below has MR̄ and `UCL = 3.267 · MR̄`. KPI row: points, rule 1 count, % any rule, frozen `baseline_n`.
+2. **Root cause timeline:** one simulated-time axis with these lanes per line:
+   - recipe version (`dim_recipe`);
+   - batch in use (`fct_board_reflow`, with "(shared)" when more than one line used it);
+   - maintenance (`fct_maintenance_event`).
+
+   Below the lanes is the hourly QC defect rate per line, by the board's reflow hour. Tables:
+   - SPC signal rate per line × recipe version × batch;
+   - batches used by more than one line;
+   - batch status history and maintenance (expanders).
+
+   On `smoke`, `SP-0003` shows 0.0 % rule 1 on `SMT-02` and on `SMT-03` v1/v3, but 100 % on `SMT-03` v2. The page states observations only; it labels nothing as an incident or a cause.
+3. **Capability:** `st.metric` cards (Cpk per line × window, with the delta against W1 and n in the help). A grouped bar chart of Cpk per window with reference lines at 1.0 and 1.33 ("illustrative target"), and the full `mart_capability` table.
+
+Colors: categorical slots 1/2 (blue `SMT-02`, orange `SMT-03`) stepped for light and dark themes (validated), reserved status red/amber for signals, always with a distinct marker symbol. Tested by `tests/test_dashboard_app_integration.py` (Streamlit `AppTest`: all tabs for 3 metrics, error state without a database).
 
 ## AI investigation report (Phase 3)
 

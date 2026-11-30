@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-> **Status: Phase 1, Steps 1-7 done** (scaffold, `common/`, infrastructure in Compose, OLTP schema, FK schema check, seeded simulator with S1, Debezium CDC, `lake-sink` to Parquet, idempotent Bronze loader, dbt Silver and Gold with SCD2 and frozen SPC limits, Airflow DAG `smt_pipeline` with an offset-proof baseline freeze). Next is Step 8 (capability mart and dashboard), only after the user approves. Everything else is the planned contract. Update the docs when reality differs.
+> **Status: Phase 1, Steps 1-8 done** (scaffold, `common/`, infrastructure in Compose, OLTP schema, FK schema check, seeded simulator with S1, Debezium CDC, `lake-sink` to Parquet, idempotent Bronze loader, dbt Silver and Gold with SCD2 and frozen SPC limits, Airflow DAG `smt_pipeline` with an offset-proof baseline freeze, `mart_capability` per recipe window, Streamlit dashboard at http://127.0.0.1:8501, end-to-end check `scripts/smoke_e2e.py`, GitHub Actions CI `.github/workflows/ci.yml`). **Phase 1 is complete.** Phase 2 starts only after the user approves. Everything else is the planned contract. Update the docs when reality differs.
 
 ## 1. Project Overview
 
@@ -45,7 +45,7 @@ Do not swap a stack item without asking the user.
 Shell is PowerShell. There is no `make`. Lines marked "planned" do not work yet.
 
 ```powershell
-uv sync                                     # install dependencies
+uv sync                                     # install dependencies (dev includes the dashboard group)
 uv run python scripts/generate_env.py       # create .env (first time only)
 uv run ruff check .                         # lint
 uv run --env-file .env pytest               # tests (database tests need the stack)
@@ -62,12 +62,17 @@ docker compose exec airflow airflow dags unpause smt_pipeline   # paused at crea
 docker compose exec airflow airflow dags trigger smt_pipeline   # one run now (returns before it ends)
 uv run --env-file .env python -m smt_trace.loader     # by hand: lake -> bronze (pause the DAG first)
 docker compose exec airflow /home/airflow/dbt-venv/bin/dbt build   # by hand: silver + gold + tests
-uv run python scripts/build_dbt_docs.py   # dbt-docs.html from dbt/target (copy steps: walkthrough A8)
-uv run python scripts/smoke_e2e.py          # planned: end-to-end check
+uv run python scripts/build_dbt_docs.py   # dbt-docs.html from dbt/target (copy steps: walkthrough A8); exit 1 on gaps
+docker compose build dashboard              # after src/ or dashboard/ changes; then up -d --wait dashboard
+start http://127.0.0.1:8501                 # dashboard (starts with the stack; reads gold only)
+uv run --env-file .env streamlit run dashboard/app.py --server.address 127.0.0.1 --server.port 8502   # from the host
+uv run --env-file .env python scripts/smoke_e2e.py           # end-to-end check of the running stack (8 checks)
+uv run --env-file .env python scripts/smoke_e2e.py --reset   # DELETES all local data, replays smoke, runs the DAG, checks
+uv run pytest -m "not integration"          # the unit tests CI runs (no stack)
 docker compose down -v                      # reset: DELETES all local data
 ```
 
-A replay needs empty volumes. Ports, setup and troubleshooting: [runbook](.claude/docs/runbook.md).
+CI (`.github/workflows/ci.yml`, every push and PR) runs ruff, the non-integration tests, and `dbt build` on empty Postgres service containers. It then runs `build_dbt_docs.py` and `check_schema.py`. A replay needs empty volumes. Ports, setup and troubleshooting: [runbook](.claude/docs/runbook.md).
 
 ## 4. Core Logic Summary
 

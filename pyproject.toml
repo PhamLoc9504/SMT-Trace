@@ -30,7 +30,13 @@ testpaths = ["tests"]
 markers = ["integration: needs the running Docker stack"]
 
 [dependency-groups]
+dashboard = [
+    "plotly>=7.2.0",
+    "streamlit>=1.67.0",
+]
+# The dashboard group is installed on the host via dev, and on its own in docker/dashboard.
 dev = [
+    {include-group = "dashboard"},
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]

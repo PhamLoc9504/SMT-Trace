@@ -1,6 +1,6 @@
 # Architecture
 
-Status: infrastructure services, the simulator, Debezium CDC and `lake-sink` run (`docker-compose.yml`), verified on a clean `smoke` replay. The Airflow DAG `smt_pipeline` (Step 7) runs the Bronze loader and `dbt build` every 5 minutes, verified on a `smoke` replay at `--speed 60`. The dashboard and report are planned design.
+Status: infrastructure services, the simulator, Debezium CDC and `lake-sink` run (`docker-compose.yml`), verified on a clean `smoke` replay. The Airflow DAG `smt_pipeline` (Step 7) runs the Bronze loader and `dbt build` every 5 minutes, verified on a `smoke` replay at `--speed 60`. The Streamlit dashboard (Step 8) runs as service `dashboard` and reads Gold only. The AI report is planned design.
 
 ## Domain in one minute
 
@@ -40,9 +40,9 @@ simulator ── INSERT/UPDATE ──> postgres-oltp ── logical replication 
 | `airflow` | One container (`standalone`), LocalExecutor; dbt Core and the project code each in their own venv | `smt-trace/airflow:0.1.0` (`docker/airflow/Dockerfile`, `FROM apache/airflow:3.3.2-python3.12`) | 2560 |
 | `simulator` | One-shot replay, Compose profile `tools` (`docker compose run`) | `smt-trace/simulator:0.1.0` (`docker/simulator/Dockerfile`, `python:3.12.12-slim-bookworm`) | 256 |
 | `lake-sink` | Kafka → Parquet on RustFS (`src/smt_trace/sink/`) | `smt-trace/lake-sink:0.1.0` (`docker/lake-sink/Dockerfile`) | 256 |
-| `dashboard` | Python container, not built yet | | 256 reserved |
+| `dashboard` | Streamlit + Plotly (`dashboard/`), reads `gold` through `smt_trace.services.gold` | `smt-trace/dashboard:0.1.0` (`docker/dashboard/Dockerfile`, `python:3.12.12-slim-bookworm`) | 256 |
 
-Infrastructure limits total 6528 MiB; with the simulator, `lake-sink` and the dashboard reservation, 7296 MiB. Measured idle after a `smoke` replay: `lake-sink` 56 MiB, `connect` 590 MiB, `kafka` 460 MiB. Docker had 7.6 GiB when this was set, shared with any other running containers. Do not raise a limit without checking the total.
+Infrastructure limits total 6528 MiB; with the simulator, `lake-sink` and the dashboard, 7296 MiB. Dashboard measured on `smoke` (Step 8): 65 MiB idle, about 131 MiB steady with a browser session open across all three tabs, cgroup peak (`/sys/fs/cgroup/memory.peak`) 144 MiB. The worst case seen was 202 MiB, while a second Python process ran `AppTest` inside the same container next to the server. Measured idle after a `smoke` replay: `lake-sink` 56 MiB, `connect` 590 MiB, `kafka` 460 MiB. Docker had 7.6 GiB when this was set, shared with any other running containers. Do not raise a limit without checking the total.
 
 Every service has a health check, so `docker compose up -d --wait` is meaningful. Host ports bind to `127.0.0.1` only. Host code must connect to `127.0.0.1`, not `localhost`: `localhost` tries IPv6 first and each connection stalls about 10 s. Containers use service names (`kafka:19092`, `rustfs:9000`).
 
@@ -116,6 +116,14 @@ DAG `smt_pipeline` (`airflow/dags/smt_pipeline.py`, wiring only): `schedule` eve
 - A manual `dbt build` or loader run while the DAG is active is a second writer (and shares `/tmp/dbt/target`). Pause the DAG first.
 - Planned (Phase 2, data quality page): record the run's dbt test outcome so the report can warn about unvalidated data. Today it is only visible as the `run_dbt` task state and log.
 
+## Dashboard
+
+- Service `dashboard` starts with the stack (`restart: unless-stopped`), depends on a healthy `postgres-dwh`, publishes `127.0.0.1:8501`. Health check: `GET /_stcore/health` with Python's `urllib` (the slim image has no curl).
+- Streamlit flags (Dockerfile entrypoint): `server.headless`, `server.fileWatcherType=none` (no watcher thread), `browser.gatherUsageStats=false`, `client.toolbarMode=viewer` (no Deploy button). `browser.serverAddress=127.0.0.1` prints the right URL and also skips Streamlit's public-IP lookup, which it otherwise makes in headless mode.
+- Dependencies: the uv group `dashboard` (`streamlit`, `plotly`, locked in `uv.lock`). `dev` includes it, so the host `uv sync` installs it. The image runs `uv sync --frozen --no-dev --group dashboard`. Every other image uses `--no-dev`, so streamlit, pandas and plotly never reach Airflow, `lake-sink` or the simulator.
+- Data access: every query is a function in `src/smt_trace/services/gold.py`. Each one runs `UnitOfWork`, then `SET TRANSACTION READ ONLY`, then one parameterized query, and returns `ResultObject(data=list[dict])`. The page caches results for 60 s (`st.cache_data`) and does not cache failures. The sidebar has a "Refresh data" button.
+- It connects as the DWH owner role (there is no read-only role yet; the read-only transaction is the guard).
+
 ## Repository layout
 
 ```
@@ -126,13 +134,16 @@ docker/              Dockerfiles, init SQL, connector config
 src/smt_trace/
   common/            config, UnitOfWork, ResultObject
   cdc.py             Debezium connector config and registration
-  simulator/         sink/   loader/ (Bronze)   services/   report/
+  simulator/         sink/   loader/ (Bronze)
+  services/gold.py   read-only Gold queries for the dashboard (ResultObject, list of dicts)
+  report/            planned (Phase 3)
 dbt/                 models/silver, models/gold, seeds, tests
 airflow/dags/
-dashboard/
+dashboard/           app.py (Streamlit pages, no SQL), charts.py (Plotly figures)
 scenarios/           smoke.yaml, full.yaml, ground_truth.yaml
 tests/
-scripts/             smoke_e2e.py and other helpers
+scripts/             smoke_e2e.py (end-to-end check, --reset replay), check_*.py, build_dbt_docs.py
+.github/workflows/   ci.yml (ruff, unit tests, dbt build on empty Postgres, docs and FK gates)
 ```
 
 ## Decisions and reasons
