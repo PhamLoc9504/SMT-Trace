@@ -33,6 +33,7 @@ from smt_trace.common.uow import UnitOfWork
 from smt_trace.loader.bronze import list_lake_keys, pending_keys
 from smt_trace.services import gold
 from smt_trace.simulator.preset import load_preset
+from smt_trace.simulator.profile import SAMPLES_PER_BOARD
 
 REPO = Path(__file__).resolve().parents[1]
 DASHBOARD_URL = "http://127.0.0.1:8501"
@@ -67,6 +68,7 @@ class Expect:
     boards_total: int
     boards_baseline: int
     boards_window: int
+    faults: dict  # ground_truth injected_faults[preset]
 
 
 def expectations(preset_name: str) -> Expect:
@@ -88,6 +90,7 @@ def expectations(preset_name: str) -> Expect:
             (truth["baseline"]["end_h"] - truth["baseline"]["start_h"]) * per_hour
         ),
         boards_window=round((window["end_h"] - window["start_h"]) * per_hour),
+        faults=truth["injected_faults"][preset_name],
     )
 
 
@@ -235,6 +238,45 @@ def check_no_foreign_keys(e: Expect) -> str:
     return "none in OLTP public or DWH bronze/silver/gold"
 
 
+FAULT_COUNTS_SQL = """
+select
+    (select count(*) from silver.stg_telemetry) as silver_samples,
+    (select count(*) from (select distinct _kafka_partition, _kafka_offset
+                           from bronze.telemetry) as offsets) as bronze_messages,
+    (select count(*) from silver.stg_telemetry where board_temp_c is null) as null_board_temp_c,
+    (select count(*) from silver.stg_telemetry where fan_rpm is null) as null_fan_rpm,
+    (select count(*) from gold.fct_qc_inspection where void_pct is null) as null_void_pct,
+    (select count(*) from silver.stg_erp_material_batch where supplier is null) as null_supplier
+"""
+
+
+def check_injected_faults(e: Expect) -> str:
+    """Duplicates removed by Silver, nulls kept (never filled), counts equal to ground truth.
+    Bronze is counted by distinct Kafka offset, so a sink re-read (same offset) is not a fault."""
+    with UnitOfWork(dwh_dsn()) as uow:
+        cur = uow.conn.execute(FAULT_COUNTS_SQL)
+        got = dict(zip([c.name for c in cur.description], cur.fetchone(), strict=True))
+    expected_samples = e.boards_total * SAMPLES_PER_BOARD
+    duplicates = got["bronze_messages"] - got["silver_samples"]
+    problems = []
+    if got["silver_samples"] != expected_samples:
+        problems.append(f"Silver has {got['silver_samples']} samples, expected {expected_samples}")
+    if duplicates != e.faults["duplicate_telemetry"]:
+        problems.append(
+            f"{duplicates} duplicates removed, expected {e.faults['duplicate_telemetry']}"
+        )
+    for key in ("null_board_temp_c", "null_fan_rpm", "null_void_pct", "null_supplier"):
+        if got[key] != e.faults[key]:
+            problems.append(f"{key} {got[key]}, expected {e.faults[key]}")
+    if problems:
+        raise CheckFailed("; ".join(problems))
+    return (
+        f"{duplicates} duplicates dropped ({got['bronze_messages']} -> {got['silver_samples']}); "
+        f"nulls kept: temp {got['null_board_temp_c']}, fan {got['null_fan_rpm']}, "
+        f"void {got['null_void_pct']}, supplier {got['null_supplier']}"
+    )
+
+
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -303,6 +345,7 @@ CHECKS: list[tuple[str, Callable[[Expect], str]]] = [
     ("S1 window, control line", check_control_window),
     ("capability (Cpk)", check_capability),
     ("shared batch ruled out", check_shared_batch),
+    ("injected faults handled", check_injected_faults),
     ("no foreign keys", check_no_foreign_keys),
     ("dashboard", check_dashboard),
 ]

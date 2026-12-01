@@ -206,7 +206,7 @@ Trước Step 7 có một race: limit được chốt ngay khi một board MES v
 uv run --env-file .env python scripts/smoke_e2e.py
 ```
 
-Script chỉ đọc, không sửa gì, chạy khoảng 10 giây. Nó in một bảng 8 dòng `CHECK | RESULT | DETAIL` rồi dòng `PASSED 8/8`; exit code 0 nghĩa là đạt.
+Script chỉ đọc, không sửa gì, chạy khoảng 10 giây. Nó in một bảng 9 dòng `CHECK | RESULT | DETAIL` rồi dòng `PASSED 9/9`; exit code 0 nghĩa là đạt.
 
 | Dòng | Ý nghĩa |
 |---|---|
@@ -216,12 +216,26 @@ Script chỉ đọc, không sửa gì, chạy khoảng 10 giây. Nó in một b�
 | S1 window, control line | SMT-02 trong cùng khoảng: 0/180 board bật rule 1 |
 | capability (Cpk) | cửa sổ W2 của `mart_capability` trùng đúng h12-18; Cpk SMT-03 là -0.655 (< 0), SMT-02 là 1.386 (> 1.0) |
 | shared batch ruled out | `SP-0003` bắt đầu trên cả hai line ngay trước h12 nhưng SMT-02 vẫn 0 % rule 1, nên loại được |
+| injected faults handled | Silver giữ đúng 237.600 mẫu telemetry. Số offset khác nhau trong Bronze trừ đi số mẫu Silver đúng bằng số bản trùng đã chèn (4.844). Số null của `board_temp_c`, `fan_rpm`, `void_pct`, `supplier` khớp `ground_truth.yaml`: null được giữ nguyên, không bị điền giá trị |
 | no foreign keys | không có FOREIGN KEY ở OLTP lẫn DWH |
 | dashboard | health trả `ok`, trang chủ trả 200, code trong container trùng với repo (so SHA-256), `AppTest` render đủ 3 tab không lỗi |
 
 - Kỳ vọng (cửa sổ S1, line bị ảnh hưởng, line đối chứng, thời điểm batch dùng chung) được đọc từ preset và `scenarios/ground_truth.yaml`. Script kiểm tra được phép đọc ground truth, nhưng không bao giờ ghi nó vào database, dashboard hay LLM.
 - Nếu một dòng FAIL, cột DETAIL nói lý do (ví dụ "dashboard image is stale" → build lại image dashboard) và exit code là 1. Thiếu `--env-file .env` thì exit code là 2.
-- Thử nhanh nhánh lỗi: `--preset full` trên dữ liệu `smoke` sẽ FAIL 5/8 (sai số board, sai cửa sổ).
+- Thử nhanh nhánh lỗi: `--preset smoke` trên dữ liệu `full` sẽ FAIL 5/9 (sai số board, sai cửa sổ, sai số lỗi chèn).
+
+### D1b. Lỗi dữ liệu được chèn có chủ đích (Phase 2 Step 1)
+
+Cả hai preset đều có mục `faults:`: 2 % message telemetry bị gửi hai lần, 1 % giá trị bị null (`board_temp_c`, `fan_rpm`, `void_pct`, `supplier`). Mỗi loại lỗi dùng bộ sinh ngẫu nhiên riêng, nên dữ liệu gốc (nhiệt độ, kết quả QC, id) không đổi. Bỏ mục `faults:` thì luồng dữ liệu giống hệt Phase 1, và test có khoá digest để chứng minh.
+
+```powershell
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select count(*) bronze_rows, count(distinct (_kafka_partition, _kafka_offset)) offsets, count(distinct payload->>'event_id') event_ids from bronze.telemetry"
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select count(*) samples, count(*) filter (where board_temp_c is null) null_temp, count(*) filter (where fan_rpm is null) null_fan from silver.stg_telemetry"
+docker compose exec postgres-dwh psql -U dwh -d dwh -c "select board_code, sample_count, temp_null_count, round(missing_temp_pct::numeric,2) pct, is_reliable from gold.fct_board_reflow order by temp_null_count desc limit 3"
+```
+
+- Bronze có nhiều dòng hơn Silver: các bản trùng mang cùng `event_id` nhưng offset Kafka khác. Silver chỉ giữ bản có offset nhỏ nhất.
+- Board có nhiều null nhất chỉ thiếu 7 mẫu (4.24 %), dưới ngưỡng 5 %, nên mọi board vẫn `is_reliable` và `baseline_n` vẫn là 240.
 
 ### D2. Chạy lại từ đầu bằng một lệnh
 
@@ -234,9 +248,9 @@ Lệnh này **xoá toàn bộ dữ liệu local** (`down -v`), sau đó:
 2. đăng ký Debezium và unpause DAG;
 3. chạy simulator `smoke`, rồi `check_lake.py`;
 4. trigger một run `smoke_e2e__<giờ UTC>` và đợi run đó `success`;
-5. cuối cùng chạy 8 kiểm tra ở D1.
+5. cuối cùng chạy 9 kiểm tra ở D1.
 
-Đo được: tổng cộng 3.8 phút trên `smoke`, kết quả giống hệt trước khi reset (dữ liệu tất định).
+Đo được: 3.0-3.8 phút trên `smoke`, 5.8-6.6 phút trên `full`; kết quả giống hệt trước khi reset (dữ liệu tất định).
 
 ### D3. CI trên GitHub
 

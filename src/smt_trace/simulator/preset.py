@@ -52,6 +52,14 @@ class Maintenance:
 
 
 @dataclass(frozen=True)
+class Faults:
+    """Injected data faults, in percent. A preset without a `faults:` section injects none."""
+
+    duplicate_telemetry_pct: float = 0.0  # a telemetry message is produced twice
+    null_pct: float = 0.0  # an eligible value (board_temp_c, fan_rpm, void_pct, supplier) is null
+
+
+@dataclass(frozen=True)
 class Preset:
     name: str
     seed: int
@@ -65,6 +73,7 @@ class Preset:
     recipe_changes: tuple[RecipeChange, ...]
     batch_starts: tuple[BatchStart, ...]
     maintenance: tuple[Maintenance, ...]
+    faults: Faults = Faults()
 
 
 def load_preset(name: str, directory: Path = SCENARIOS_DIR) -> Preset:
@@ -89,4 +98,5 @@ def load_preset(name: str, directory: Path = SCENARIOS_DIR) -> Preset:
             for item in raw["batch_starts"]
         ),
         maintenance=tuple(Maintenance(**item) for item in raw["maintenance"]),
+        faults=Faults(**raw.get("faults", {})),
     )

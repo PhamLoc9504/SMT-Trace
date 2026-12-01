@@ -36,6 +36,10 @@ DEFECTS_HOT = ("COMPONENT_DISCOLORATION", "BRIDGING", "PAD_LIFT")
 VOID_MEAN_PCT = 8.0
 VOID_SIGMA_PCT = 2.0
 
+# Injected faults (preset `faults:`). Each has its own random generator, so enabling one never
+# changes process values, QC results or another fault. Nothing here names a scenario.
+NULLABLE_TELEMETRY = ("board_temp_c", "fan_rpm")
+
 # Same-time ordering: material arrives, recipes apply, batches switch, then production.
 P_BATCH_RECEIVE, P_RECIPE, P_BATCH_START, P_MAINTENANCE, P_BOARD, P_QC = range(6)
 
@@ -109,6 +113,14 @@ class _Generator:
         self.batch_users: dict[str, set[str]] = defaultdict(set)
         self.board_count: dict[str, int] = defaultdict(int)
         self.maintenance_count: dict[str, int] = defaultdict(int)
+        self.null_p = preset.faults.null_pct / 100
+        self.duplicate_p = preset.faults.duplicate_telemetry_pct / 100
+
+    def _null(self, entity: str) -> bool:
+        """One null decision for a single-valued field of `entity` (its own generator)."""
+        return (
+            self.null_p > 0 and random.Random(f"{self.seed}|nulls|{entity}").random() < self.null_p
+        )
 
     def _at(self, hours: float) -> datetime:
         return self.p.start_utc + timedelta(hours=hours)
@@ -212,7 +224,7 @@ class _Generator:
                 "id": batch_id,
                 "batch_code": code,
                 "material_type": MATERIAL_TYPE,
-                "supplier": rng.choice(SUPPLIERS),
+                "supplier": None if self._null(code) else rng.choice(SUPPLIERS),
                 "status": "RELEASED",
                 "received_at_utc": _utc(at),
                 "status_changed_at_utc": _utc(at),
@@ -334,10 +346,35 @@ class _Generator:
             }
             for seq, s in enumerate(samples, 1)
         ]
-        yield Telemetry(at, line_code, messages)
+        yield Telemetry(at, line_code, self._inject_telemetry_faults(board_code, messages))
 
+        # QC follows the true peak of the profile, not the (possibly nulled) telemetry.
         peak = max(s.board_temp_c for s in samples)
         self._push(at + QC_DELAY, P_QC, "qc", (board_id, board_code, peak))
+
+    def _inject_telemetry_faults(
+        self, board_code: str, messages: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Nulls in eligible fields, then duplicates: a duplicate follows its original and is an
+        identical copy (same event_id), as an at-least-once producer retry would send it."""
+        if self.null_p > 0:
+            nulls = random.Random(f"{self.seed}|nulls|{board_code}")
+            for message in messages:
+                for name in NULLABLE_TELEMETRY:
+                    if nulls.random() < self.null_p:
+                        message[name] = None
+        if self.duplicate_p > 0:
+            duplicates = random.Random(f"{self.seed}|duplicates|{board_code}")
+            messages = [
+                copy
+                for message in messages
+                for copy in (
+                    (message, dict(message))
+                    if duplicates.random() < self.duplicate_p
+                    else (message,)
+                )
+            ]
+        return messages
 
     def _qc(self, at: datetime, payload: tuple[uuid.UUID, str, float]) -> Iterator[Event]:
         board_id, board_code, peak = payload
@@ -350,6 +387,7 @@ class _Generator:
             result, defect = "FAIL", rng.choice(DEFECTS_HOT)
         else:
             result, defect = "PASS", None
+        void_pct = round(max(0.0, rng.gauss(VOID_MEAN_PCT, VOID_SIGMA_PCT)), 2)  # always drawn
         code = f"QC-{board_code}-1"
         yield Insert(
             at,
@@ -360,7 +398,7 @@ class _Generator:
                 "board_id": board_id,
                 "result": result,
                 "defect_code": defect,
-                "void_pct": round(max(0.0, rng.gauss(VOID_MEAN_PCT, VOID_SIGMA_PCT)), 2),
+                "void_pct": None if self._null(code) else void_pct,
                 "inspected_at_local": _local(at),
                 "received_at_local": _local(at + QC_ENTRY_DELAY),
             },

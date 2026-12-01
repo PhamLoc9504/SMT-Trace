@@ -2,12 +2,13 @@
 
 import hashlib
 import json
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from smt_trace.simulator.generator import Insert, Telemetry, Update, generate
 from smt_trace.simulator.preset import Preset
-from smt_trace.simulator.profile import LIQUIDUS_C, SAMPLE_INTERVAL_S
+from smt_trace.simulator.profile import LIQUIDUS_C
 
 
 @dataclass
@@ -30,7 +31,11 @@ class Summary:
     updates: list[Update] = field(default_factory=list)
     boards: dict = field(default_factory=dict)  # board id -> Board
     event_ids: set = field(default_factory=set)
-    telemetry_count: int = 0
+    telemetry_count: int = 0  # unique samples (what Silver keeps)
+    message_count: int = 0  # messages produced, duplicates included
+    duplicates: int = 0
+    duplicates_identical: bool = True
+    nulls: Counter = field(default_factory=Counter)  # field name -> null values
     times_ordered: bool = True
     telemetry_ok: bool = True
 
@@ -58,20 +63,33 @@ def summarize(preset: Preset) -> Summary:
                 )
             elif event.table == "qc_inspection":
                 summary.boards[row["board_id"]].result = row["result"]
+                summary.nulls["void_pct"] += row["void_pct"] is None
+            elif event.table == "erp_material_batch":
+                summary.nulls["supplier"] += row["supplier"] is None
         elif isinstance(event, Update):
             summary.updates.append(event)
         elif isinstance(event, Telemetry):
-            temps = [m["board_temp_c"] for m in event.messages]
+            # Deduplicate on event_id as Silver does; a duplicate must be an identical copy.
+            unique: dict[str, dict] = {}
+            for m in event.messages:
+                if m["event_id"] in unique:
+                    summary.duplicates += 1
+                    summary.duplicates_identical &= m == unique[m["event_id"]]
+                else:
+                    unique[m["event_id"]] = m
+            messages = list(unique.values())
+            summary.message_count += len(event.messages)
+            for name in ("board_temp_c", "fan_rpm"):
+                summary.nulls[name] += sum(m[name] is None for m in messages)
             # The generator emits a board's telemetry right after its mes_production insert.
             board_id = next(reversed(summary.boards))
-            if event.messages[0]["board_id"] != str(board_id):
+            if messages[0]["board_id"] != str(board_id):
                 summary.telemetry_ok = False
             board = summary.boards[board_id]
-            board.peak_c = max(temps)
-            board.tal_s = SAMPLE_INTERVAL_S * sum(t >= LIQUIDUS_C for t in temps)
-            board.samples = len(temps)
-            summary.telemetry_count += len(temps)
-            for seq, m in enumerate(event.messages, 1):
+            board.peak_c, board.tal_s = _peak_and_tal(messages)
+            board.samples = len(messages)
+            summary.telemetry_count += len(messages)
+            for seq, m in enumerate(messages, 1):
                 summary.event_ids.add(m["event_id"])
                 if (
                     m["sample_seq"] != seq
@@ -84,9 +102,46 @@ def summarize(preset: Preset) -> Summary:
     return summary
 
 
+def _peak_and_tal(messages: list[dict]) -> tuple[float, float]:
+    """Silver's rule: non-null samples only; each covers the time until the next non-null one
+    (the last covers 0 s). Without nulls TAL is 2 s per sample at or above liquidus."""
+    valid = [(m["elapsed_s"], m["board_temp_c"]) for m in messages if m["board_temp_c"] is not None]
+    tal = sum(
+        nxt[0] - cur[0] for cur, nxt in zip(valid, valid[1:], strict=False) if cur[1] >= LIQUIDUS_C
+    )
+    return max(t for _, t in valid), tal
+
+
 def _canonical(event) -> dict:
     if isinstance(event, Insert):
         return {"insert": event.table, "at": event.at, "row": event.row}
     if isinstance(event, Update):
         return {"update": event.table, "at": event.at, "id": event.id, "fields": event.fields}
     return {"telemetry": event.line_code, "at": event.at, "messages": event.messages}
+
+
+def count_faults(preset: Preset) -> dict[str, int]:
+    """Injected fault counts, streamed (no telemetry kept), in ground_truth.yaml's terms."""
+    counts: Counter = Counter()
+    for event in generate(preset):
+        if isinstance(event, Telemetry):
+            seen: set[str] = set()
+            for m in event.messages:
+                if m["event_id"] in seen:
+                    counts["duplicate_telemetry"] += 1
+                    continue
+                seen.add(m["event_id"])
+                counts["null_board_temp_c"] += m["board_temp_c"] is None
+                counts["null_fan_rpm"] += m["fan_rpm"] is None
+        elif isinstance(event, Insert) and event.table == "qc_inspection":
+            counts["null_void_pct"] += event.row["void_pct"] is None
+        elif isinstance(event, Insert) and event.table == "erp_material_batch":
+            counts["null_supplier"] += event.row["supplier"] is None
+    keys = (
+        "duplicate_telemetry",
+        "null_board_temp_c",
+        "null_fan_rpm",
+        "null_void_pct",
+        "null_supplier",
+    )
+    return {key: counts[key] for key in keys}

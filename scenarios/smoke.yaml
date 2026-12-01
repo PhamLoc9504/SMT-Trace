@@ -7,6 +7,13 @@ speed: max
 board_interval_min: 2
 product_code: PCB-X72
 
+# Injected data faults, in percent (each has its own random generator, so the process values
+# do not change): a telemetry message produced twice; a null in board_temp_c, fan_rpm,
+# void_pct or supplier.
+faults:
+  duplicate_telemetry_pct: 2
+  null_pct: 1
+
 lines:
   - {line_code: SMT-02, offset_min: 0}
   - {line_code: SMT-03, offset_min: 1}

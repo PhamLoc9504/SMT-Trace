@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-> **Status: Phase 1, Steps 1-8 done** (scaffold, `common/`, infrastructure in Compose, OLTP schema, FK schema check, seeded simulator with S1, Debezium CDC, `lake-sink` to Parquet, idempotent Bronze loader, dbt Silver and Gold with SCD2 and frozen SPC limits, Airflow DAG `smt_pipeline` with an offset-proof baseline freeze, `mart_capability` per recipe window, Streamlit dashboard at http://127.0.0.1:8501, end-to-end check `scripts/smoke_e2e.py`, GitHub Actions CI `.github/workflows/ci.yml`). **Phase 1 is complete.** Phase 2 starts only after the user approves. Everything else is the planned contract. Update the docs when reality differs.
+> **Status: Phase 1, Steps 1-8 done** (scaffold, `common/`, infrastructure in Compose, OLTP schema, FK schema check, seeded simulator with S1, Debezium CDC, `lake-sink` to Parquet, idempotent Bronze loader, dbt Silver and Gold with SCD2 and frozen SPC limits, Airflow DAG `smt_pipeline` with an offset-proof baseline freeze, `mart_capability` per recipe window, Streamlit dashboard at http://127.0.0.1:8501, end-to-end check `scripts/smoke_e2e.py`, GitHub Actions CI `.github/workflows/ci.yml`). **Phase 1 is complete. Phase 2 Step 1 is done** (telemetry duplicates 2 % and nulls 1 % injected by the presets, counts in ground truth, `smoke_e2e.py` 9/9 on `smoke` and `full`). Next is Step 2 (late QC + incremental facts), only after the user approves. Everything else is the planned contract. Update the docs when reality differs.
 
 ## 1. Project Overview
 
@@ -20,6 +20,14 @@ Phases (one at a time, each verified before the next):
 | 2 | Duplicates, late QC, nulls; scenarios S2 and S3; incremental late handling; data quality page |
 | 3 | Incident detection, `mart_incident_evidence`, evidence page, AI report |
 | 4 | Backfill command, tuning, README and demo walkthrough |
+
+Phase 2 steps (one per approval):
+1. Telemetry duplicates and nulls (done).
+2. Late QC (5 %, 2-12 sim-h, `--hold-late` / `--release-late`) and incremental facts (`delete+insert` by the `_loaded_at` watermark), with `completeness_pct`.
+3. `mart_data_quality`, the dbt test outcome, and the dashboard data quality tab.
+4. S2: a defective paste batch on both lines (`full`).
+5. S3: the SMT-02 fan degrades, then a repair (`full`).
+6. Threshold tuning, and `smoke_e2e` for S2/S3.
 
 ## 2. Tech Stack
 

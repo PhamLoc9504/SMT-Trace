@@ -85,7 +85,7 @@ Without `--env-file .env`, database tests are skipped.
 
 ### Smoke e2e (`scripts/smoke_e2e.py`)
 
-Read-only by default. It checks the running stack against the preset (`--preset smoke`, the default, or `full`) and against `scenarios/ground_truth.yaml`, which a verification script may read. Nothing is hard-coded except the thresholds below. Takes about 10 s.
+Read-only by default; 9 checks. It checks the running stack against the preset (`--preset smoke`, the default, or `full`; the numbers in brackets below are for `smoke`, and `full` has 240 points in its h30-38 window) and against `scenarios/ground_truth.yaml`, which a verification script may read. Nothing is hard-coded except the thresholds below. Takes about 10 s.
 
 | Check | Passes when |
 |---|---|
@@ -94,7 +94,8 @@ Read-only by default. It checks the running stack against the preset (`--preset 
 | S1 window, affected line | every SMT-03 `peak_temp_c` point in the ground-truth window (h12-18) is recipe v2 and flags rule 1 (180/180) |
 | S1 window, control line | SMT-02 has 0 rule-1 points in the same window (0/180) |
 | capability (Cpk) | a `mart_capability` window equals the S1 window exactly; SMT-03 Cpk < 0 and SMT-02 Cpk > 1.0 there |
-| shared batch ruled out | exactly one batch starts on both lines in the 30 min before the window (`SP-0003` on smoke), and SMT-02 has 0 % rule 1 with it |
+| shared batch ruled out | exactly one batch starts on both lines in the 30 min before the window (`SP-0003` on smoke, `SP-0005` on full), and SMT-02 has 0 % rule 1 with it |
+| injected faults handled | Silver telemetry = boards × 165 samples. Distinct Bronze `(_kafka_partition, _kafka_offset)` minus Silver samples = `injected_faults.<preset>.duplicate_telemetry`. Null counts (`board_temp_c`, `fan_rpm`, `void_pct`, `supplier`) equal ground truth, so nulls are kept, never filled |
 | no foreign keys | OLTP and DWH |
 | dashboard | `/_stcore/health` is `ok`, `/` returns 200; the deployed `dashboard/*.py` and `services/gold.py` match the repo (SHA-256 inside the container); `AppTest` on the host renders 3 tabs without an error |
 
@@ -107,7 +108,7 @@ Exit codes: 0 means all pass, 1 means a check failed (the table says why), 2 mea
 4. trigger the run `smoke_e2e__<utc>` and wait until it is `success` (up to 20 min; it may queue behind a scheduled run);
 5. run the checks.
 
-Measured on `smoke`: 3.8 min in total (3.7 min reset, replay and DAG run, then about 10 s of checks), with results identical to the stack before the reset.
+Measured: `smoke` 3.0-3.8 min in total, `full` 5.8-6.6 min (the replay, sink and DAG run dominate; the checks take about 10 s). Results are identical on every rerun of the same code.
 
 ## CI (`.github/workflows/ci.yml`)
 
