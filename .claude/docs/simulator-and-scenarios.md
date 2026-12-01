@@ -1,6 +1,6 @@
 # Simulator and scenarios
 
-Status: Phase 1 part (S1, no injected faults) is built in `src/smt_trace/simulator/` and verified. S2, S3 and faults are planned. Numeric values are starting points; tune them in Phase 2 and update this file.
+Status: S1 and the injected duplicate and null faults (Phase 2 Step 1) are built in `src/smt_trace/simulator/` and verified. Late QC, S2 and S3 are planned. Numeric values are starting points; tune them in Phase 2 and update this file.
 
 ## Code layout
 
@@ -103,10 +103,29 @@ The 2 % and 1 % rates are user requirements. The late-record share and delay are
 
 CDC topics can also repeat messages after a restart; the dedup rules cover that even though the simulator does not inject it.
 
+**Built (Phase 2 Step 1): duplicates and nulls.**
+- **Configuration:** the preset section `faults: {duplicate_telemetry_pct: 2, null_pct: 1}` in both presets (`preset.Faults`). Without the section nothing is injected, and the smoke stream is byte-identical to Phase 1 (`test_zero_faults_reproduce_the_phase1_stream` pins the digest).
+- **Each fault has its own random generator,** so enabling one changes no process value, QC result, id or other fault:
+  - nulls `seed|nulls|<board_code>` (per sample: `board_temp_c`, then `fan_rpm`), `seed|nulls|<inspection_code>` (`void_pct`), `seed|nulls|<batch_code>` (`supplier`);
+  - duplicates `seed|duplicates|<board_code>`.
+- **QC failure** still follows the board's true profile peak, not the nulled telemetry. `void_pct` is always drawn first, so the QC random stream is unchanged.
+- **A duplicate** is an identical copy placed right after its original in `Telemetry.messages`. `writer.py` produces every message, so the copy gets its own Kafka offset, exactly like a producer retry.
+
+| Preset | Duplicate messages | Null `board_temp_c` | Null `fan_rpm` | Null `void_pct` | Null `supplier` |
+|---|---|---|---|---|---|
+| `smoke` (237,600 samples) | 4,844 (2.04 %) | 2,428 | 2,396 | 12 of 1,440 | 0 of 5 |
+| `full` (1,188,000 samples) | 23,913 | 12,075 | 11,841 | 66 of 7,200 | 0 |
+
+- **Reliability:** at most 7 null temperatures on one board on `smoke` (4.24 %) and 8 on `full` (4.85 %), so no board crosses the 5 % unreliable threshold and `baseline_n` stays 240.
+- **Pipeline:** Silver removes every duplicate (`stg_telemetry` keeps the earliest offset), keeps nulls as null, and the metrics skip null samples (each non-null sample covers until the next one). No dbt change was needed.
+- **Verification:**
+  - the counts live in `ground_truth.yaml` → `injected_faults`, kept equal to the generator by `tests/test_injected_faults.py`;
+  - `smoke_e2e.py` (check `injected faults handled`) proves them in Bronze and Silver: distinct Bronze offsets minus Silver samples = duplicates, and the null counts match.
+
 **Late records at maximum speed:** everything can land before the first pipeline run, hiding lateness. The simulator therefore supports `--hold-late` (keep late records back) and a later `--release-late`, so a test can run the pipeline in between.
 
 ## Ground truth
 
-`scenarios/ground_truth.yaml` records, per scenario: id, line codes, window, true cause, distractor, affected metrics, and the counts of injected faults.
+`scenarios/ground_truth.yaml` records, per scenario: id, line codes, window, true cause, distractor, affected metrics. It also records the counts of injected faults per preset (`injected_faults.smoke`, `injected_faults.full`).
 
 Only tests and verification scripts read it. It must never be loaded into any database, shown in the dashboard or sent to an LLM. Free-text fields the simulator writes (`description`, `changed_by`) must stay realistic and must not name the scenario or its cause.

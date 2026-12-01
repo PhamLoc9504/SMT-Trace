@@ -2,10 +2,23 @@
 # Never load into a database, the dashboard or an LLM prompt.
 baseline: {start_h: 0, end_h: 8}
 
-injected_faults:  # Phase 1: none
-  duplicate_telemetry: 0
-  late_qc: 0
-  nulls: 0
+# Injected fault counts per preset, as the simulator emits them (rates in the preset files).
+# tests/test_injected_faults.py keeps these equal to the generator; smoke_e2e checks Silver.
+injected_faults:
+  smoke:
+    duplicate_telemetry: 4844   # extra copies of a message (same event_id)
+    null_board_temp_c: 2428     # unique samples with a null temperature
+    null_fan_rpm: 2396
+    null_void_pct: 12           # QC inspections
+    null_supplier: 0            # material batches (5 in smoke)
+    late_qc: 0                  # Phase 2 Step 2
+  full:
+    duplicate_telemetry: 23913
+    null_board_temp_c: 12075
+    null_fan_rpm: 11841
+    null_void_pct: 66
+    null_supplier: 0
+    late_qc: 0
 
 scenarios:
   - id: S1

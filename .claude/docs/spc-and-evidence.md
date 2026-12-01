@@ -76,15 +76,17 @@ Cpk   = min(Cpu, Cpl)                     least() ignores nulls
 - Windows are cut at recipe changes, not at incidents: incident detection is Phase 3, and ground truth may not enter the warehouse.
 - Unit tests: `capability_splits_windows_at_any_recipe_change` (Cp 1.88, Cpk 1.253 → -0.752 by hand), `capability_one_sided_and_small_sample`. Singular test: Cpk never exceeds Cp.
 
-Verified on `smoke` (peak temperature, Cpk; spec 235-250 °C, illustrative):
+Verified on `smoke` with the Phase 2 Step 1 faults (2 % duplicate telemetry, 1 % nulls). Peak temperature, Cpk; spec 235-250 °C, illustrative:
 
 | Window | `SMT-02` (v1 throughout) | `SMT-03` |
 |---|---|---|
-| W1 h0-12 | 1.186 (n 360) | 1.329 (v1, n 360) |
-| W2 h12-18 | 1.386 (n 180) | **-0.655** (v2 252 °C, mean 252.46, n 180) |
-| W3 h18-open | 1.264 (n 180) | 1.256 (v3, n 180) |
+| W1 h0-12 | 1.187 (n 360) | 1.327 (v1, n 360) |
+| W2 h12-18 | 1.384 (n 180) | **-0.654** (v2 252 °C, mean 252.46, n 180) |
+| W3 h18-open | 1.267 (n 180) | 1.250 (v3, n 180) |
 
-TAL stays inside its spec: `SMT-03` Cpk 2.374 → 2.113 → 2.369 while the mean moves 61.6 → 73.7 s. Soak time and ramp rate do not change.
+- Without faults (Phase 1) the same cells were 1.186 / 1.329, 1.386 / -0.655 and 1.264 / 1.256. Nulls move only the third decimal.
+- TAL stays inside its spec: `SMT-03` Cpk 2.367 → 2.114 → 2.347 while the mean moves 61.6 → 73.7 s. Soak time and ramp rate do not change.
+- On `full` (window W2 = h30-38, n 240), with faults: `SMT-03` -0.690 (mean 252.48) against `SMT-02` 1.359. Without faults the values were -0.690 and 1.360. The shared batch there is `SP-0005`.
 
 ## Incident detection (Phase 3)
 

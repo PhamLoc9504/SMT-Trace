@@ -123,7 +123,11 @@ Built (Step 6) in `dbt/models/silver/`, all materialized as tables:
 - **CDC models** keep the full change history (macro `cdc_changes`). The row image is `after`, or `before` for `op = 'd'`. Deduplicate on `id` + `lsn`, keeping the lowest `_kafka_offset`. Current state is the latest `lsn` per `id` (macro `latest_change`).
 - **Telemetry** deduplicates on `event_id`, keeping the earliest `_kafka_offset`.
 - Nulls are kept and flagged, never filled with invented values.
-- Duplicate counts for the data quality mart: Phase 2.
+- Verified against injected faults (Phase 2 Step 1):
+  - `stg_telemetry` drops every injected duplicate (`smoke`: 242,444 distinct Bronze offsets → 237,600 samples);
+  - nulls stay null in `stg_telemetry` (`board_temp_c`, `fan_rpm`), `stg_erp_material_batch.supplier` and `fct_qc_inspection.void_pct`;
+  - counts equal `ground_truth.yaml` (`smoke_e2e.py`, check `injected faults handled`).
+- Duplicate counts for the data quality mart: Phase 2 Step 3.
 
 ### Soft delete
 
