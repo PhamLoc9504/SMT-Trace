@@ -492,13 +492,14 @@ Mẹo chung:
 
 ## 6. Hoàn thiện và lưu
 
-1. **Màu nhất quán** ở mọi trang: `SMT-02` xanh dương `#2563EB`, `SMT-03` cam `#EA580C`. Đỏ `#DC2626` và hổ phách `#D97706` **chỉ** dành cho tín hiệu / cảnh báo. Mỗi chỗ dùng màu để phân biệt đều kèm hình (marker) hoặc nhãn.
+1. **Màu nhất quán** ở mọi trang: `SMT-02` xanh dương `#2563EB`, `SMT-03` cam `#F97316`. Đỏ `#EF4444` và hổ phách `#F59E0B` **chỉ** dành cho tín hiệu / cảnh báo. Mỗi chỗ dùng màu để phân biệt đều kèm hình (marker) hoặc nhãn.
 
    | Ý nghĩa | Màu |
    |---|---|
-   | Nền trang / thẻ visual / viền | `#F4F6F9` / `#FFFFFF` / `#E2E8F0` |
-   | Dải tiêu đề, chữ chính | `#0F172A` |
-   | Rule 1 / Rule 2-4 | `#DC2626` / `#D97706` |
+   | Nền trang / thẻ visual / viền | `#EEF2FF` / `#FFFFFF` / `#C7D2FE` |
+   | Dải tiêu đề theo trang (SPC / Root cause / Capability / Evidence) | `#6D28D9` / `#0E7490` / `#047857` / `#BE185D` |
+   | Thẻ KPI (lần lượt) | `#7C3AED`, `#0EA5E9`, `#10B981`, `#EC4899`, chữ trắng |
+   | Rule 1 / Rule 2-4 | `#EF4444` / `#F59E0B` |
    | In control / No limits | `#64748B` / `#94A3B8` |
    | Data quality: clean / issue / info | xanh ngọc `#0D9488` (nền `#CCFBF1`) / đỏ (nền `#FEE2E2`) / xám (nền `#F1F5F9`) |
    | Cpk: `< 1.00` / `< 1.33` / `>= 1.33` | nền `#FEE2E2` / `#FEF3C7` / `#CCFBF1` |

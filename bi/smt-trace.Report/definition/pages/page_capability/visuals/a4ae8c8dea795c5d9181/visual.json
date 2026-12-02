@@ -21,7 +21,7 @@
                     "value": "Reading note: S3 (gradual fan drift) stays inside one recipe window, and Cpk uses within-window sigma. Inspect that drift on pages 1 and 2.",
                     "textStyle": {
                       "fontSize": "10pt",
-                      "color": "#64748B"
+                      "color": "#475569"
                     }
                   }
                 ]
@@ -78,7 +78,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#E2E8F0'"
+                      "Value": "'#C7D2FE'"
                     }
                   }
                 }

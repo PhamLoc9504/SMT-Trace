@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "27257274204551428fe4",
   "position": {
-    "x": 776,
-    "y": 528,
+    "x": 392,
+    "y": 480,
     "z": 10,
-    "height": 176,
-    "width": 488
+    "height": 224,
+    "width": 368
   },
   "visual": {
     "visualType": "tableEx",
@@ -143,7 +143,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#FEE2E2'"
+                              "Value": "'#FECACA'"
                             }
                           }
                         },
@@ -170,7 +170,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#FEF3C7'"
+                              "Value": "'#FDE68A'"
                             }
                           }
                         },
@@ -197,7 +197,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#CCFBF1'"
+                              "Value": "'#A7F3D0'"
                             }
                           }
                         },
@@ -224,7 +224,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#F1F5F9'"
+                              "Value": "'#E2E8F0'"
                             }
                           }
                         }
@@ -295,7 +295,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#E2E8F0'"
+                      "Value": "'#C7D2FE'"
                     }
                   }
                 }
@@ -340,7 +340,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#0F172A'"
+                      "Value": "'#047857'"
                     }
                   }
                 }

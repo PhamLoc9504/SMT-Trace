@@ -21,7 +21,7 @@
                     "value": "Colour: SMT-02 blue, SMT-03 orange. Red = Rule 1 signal, amber = Rule 2-4 signal.",
                     "textStyle": {
                       "fontSize": "10pt",
-                      "color": "#64748B"
+                      "color": "#475569"
                     }
                   }
                 ]
@@ -78,7 +78,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#E2E8F0'"
+                      "Value": "'#C7D2FE'"
                     }
                   }
                 }

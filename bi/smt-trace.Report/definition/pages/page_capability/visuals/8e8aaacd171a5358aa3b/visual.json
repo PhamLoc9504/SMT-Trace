@@ -5,7 +5,7 @@
     "x": 776,
     "y": 236,
     "z": 9,
-    "height": 276,
+    "height": 468,
     "width": 488
   },
   "visual": {
@@ -122,7 +122,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#FEE2E2'"
+                              "Value": "'#FECACA'"
                             }
                           }
                         },
@@ -154,7 +154,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#FEF3C7'"
+                              "Value": "'#FDE68A'"
                             }
                           }
                         },
@@ -186,7 +186,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#CCFBF1'"
+                              "Value": "'#A7F3D0'"
                             }
                           }
                         }
@@ -257,7 +257,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#E2E8F0'"
+                      "Value": "'#C7D2FE'"
                     }
                   }
                 }
@@ -302,7 +302,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#0F172A'"
+                      "Value": "'#047857'"
                     }
                   }
                 }

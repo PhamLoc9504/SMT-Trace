@@ -6,7 +6,7 @@
     "y": 568,
     "z": 10,
     "height": 136,
-    "width": 1248
+    "width": 860
   },
   "visual": {
     "visualType": "tableEx",
@@ -130,7 +130,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#FEE2E2'"
+                              "Value": "'#FECACA'"
                             }
                           }
                         },
@@ -157,7 +157,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#CCFBF1'"
+                              "Value": "'#A7F3D0'"
                             }
                           }
                         },
@@ -184,7 +184,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#F1F5F9'"
+                              "Value": "'#E2E8F0'"
                             }
                           }
                         }
@@ -255,7 +255,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#E2E8F0'"
+                      "Value": "'#C7D2FE'"
                     }
                   }
                 }
@@ -300,7 +300,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#0F172A'"
+                      "Value": "'#BE185D'"
                     }
                   }
                 }

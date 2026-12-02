@@ -21,7 +21,7 @@
                     "value": "System-level data quality (all sources, not filtered by line or incident)",
                     "textStyle": {
                       "fontSize": "11pt",
-                      "color": "#0F172A",
+                      "color": "#1E1B4B",
                       "fontWeight": "bold"
                     }
                   }

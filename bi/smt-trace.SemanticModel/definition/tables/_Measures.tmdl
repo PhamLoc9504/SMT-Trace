@@ -44,6 +44,12 @@ table _Measures
 	measure 'Latest dbt tests failed' = MAX ( bi_data_quality_summary[latest_dbt_tests_failed] )
 		formatString: 0
 
+	measure 'Capability windows' = COUNTROWS ( bi_capability_windows )
+		formatString: 0
+
+	measure 'DQ checks' = COUNTROWS ( bi_data_quality_summary )
+		formatString: 0
+
 	column Value
 		dataType: int64
 		isHidden
