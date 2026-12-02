@@ -18,27 +18,50 @@ report has to cite that evidence for every claim it makes.
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    SIM["Simulator<br/>seeded, 2 lines, 3 scenarios"]
+    OLTP[("PostgreSQL 16<br/>OLTP, 5 tables, no FKs")]
+    DBZ["Debezium 3.7<br/>CDC, pgoutput"]
+    KAFKA{{"Kafka 4.3<br/>KRaft"}}
+    SINK["lake-sink<br/>Python, at-least-once"]
+    LAKE[("RustFS S3<br/>Parquet, hourly partitions")]
+
+    subgraph AF ["Airflow 3.3, DAG smt_pipeline, every 5 min"]
+        direction LR
+        LOAD["load_bronze<br/>idempotent COPY"] --> DBT["dbt build<br/>Silver, Gold, tests"]
+    end
+
+    subgraph DWH ["PostgreSQL 16 DWH"]
+        direction LR
+        BRZ["bronze<br/>raw JSONB"] --> SLV["silver<br/>typed, deduped, UTC"] --> GLD["gold<br/>SCD2, facts, SPC, incidents"]
+        AUD["audit<br/>dbt test runs"]
+    end
+
+    PBI["Power BI Desktop<br/>Import gold.bi_*"]
+    ST["Streamlit dev-ui<br/>evidence + grounded report"]
+
+    SIM -->|INSERT / UPDATE| OLTP
+    OLTP -->|logical replication| DBZ --> KAFKA
+    SIM -->|oven telemetry| KAFKA
+    KAFKA --> SINK --> LAKE
+    LAKE --> LOAD
+    LOAD --> BRZ
+    DBT --> SLV
+    DBT --> GLD
+    DBT --> AUD
+    GLD --> PBI
+    GLD --> ST
 ```
- simulator ──INSERT/UPDATE──> PostgreSQL 16 (OLTP, 5 tables, no FKs)
-     │                               │ logical replication (pgoutput, REPLICA IDENTITY FULL)
-     │                               ▼
-     └── oven telemetry ──> Kafka 4.3 (KRaft) <── Debezium 3.7 CDC
-                                     │
-                        lake-sink (Python, at-least-once) ──> RustFS (S3) Parquet lake
-                                                                │  partitioned by simulated hour
-            Airflow 3.3 DAG smt_pipeline (every 5 min): load_bronze ─> dbt build
-                                                                │
-                 PostgreSQL 16 DWH: bronze (raw JSONB, file manifest)
-                                    silver (typed, deduplicated, UTC, CDC history)
-                                    gold   (SCD2 dims, incremental facts, SPC, marts, incidents)
-                                    audit  (every dbt build/test outcome)
-                                                                │
-          ┌─────────────────────────────────────────────────────┴────────────────────┐
-  Power BI Desktop (host, Import) ◄── gold.bi_* flat tables          Streamlit (optional dev-ui)
-  4 pages: SPC, root cause, capability, evidence + DQ                incident evidence + grounded
-                                                                     report (template or LLM,
-                                                                     every claim validated)
-```
+
+Every claim in the report must cite a Gold evidence row, and a validator checks it before it is shown.
+
+<!-- TODO demo video and screenshots: see docs/demo-video-script.md
+[![Demo video](docs/images/demo-thumbnail.png)](PASTE_VIDEO_URL_HERE)
+![SPC chart](docs/images/powerbi-spc.png)
+![Incident evidence](docs/images/powerbi-incident-evidence.png)
+![Data quality](docs/images/powerbi-data-quality.png)
+-->
 
 | Layer | Choice |
 |---|---|
