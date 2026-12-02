@@ -1,0 +1,20 @@
+relationship 202b0678-4ef2-5d23-b001-b4e06d7eb210
+	fromColumn: bi_spc_series.line_code
+	toColumn: dim_line.line_code
+
+relationship e654e385-9364-562f-b394-4d3d892f187a
+	fromColumn: bi_timeline_hourly.line_code
+	toColumn: dim_line.line_code
+
+relationship 4441ba9b-3dc9-501d-822f-1fb8d05485b5
+	fromColumn: bi_batch_qc_summary.line_code
+	toColumn: dim_line.line_code
+
+relationship dc4de569-0876-563d-ad36-8d8e9837e96b
+	fromColumn: bi_capability_windows.line_code
+	toColumn: dim_line.line_code
+
+relationship bec787fb-f68a-54bb-b656-825c9dc2aa1e
+	fromColumn: bi_incident_evidence.line_code
+	toColumn: dim_line.line_code
+

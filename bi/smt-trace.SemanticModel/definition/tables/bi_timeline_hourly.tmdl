@@ -1,0 +1,120 @@
+table bi_timeline_hourly
+
+	column line_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_code
+
+	column line_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_name
+
+	column product_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: product_code
+
+	column recipe_labels
+		dataType: string
+		summarizeBy: none
+		sourceColumn: recipe_labels
+
+	column batch_codes
+		dataType: string
+		summarizeBy: none
+		sourceColumn: batch_codes
+
+	column maintenance_codes
+		dataType: string
+		summarizeBy: none
+		sourceColumn: maintenance_codes
+
+	column maintenance_types
+		dataType: string
+		summarizeBy: none
+		sourceColumn: maintenance_types
+
+	column reflow_hour_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: reflow_hour_utc
+
+	column sim_hour
+		dataType: double
+		summarizeBy: none
+		sourceColumn: sim_hour
+
+	column defect_pct
+		dataType: double
+		summarizeBy: none
+		sourceColumn: defect_pct
+
+	column completeness_pct
+		dataType: double
+		summarizeBy: none
+		sourceColumn: completeness_pct
+
+	column mean_fan_rpm
+		dataType: double
+		summarizeBy: none
+		sourceColumn: mean_fan_rpm
+
+	column min_fan_rpm
+		dataType: double
+		summarizeBy: none
+		sourceColumn: min_fan_rpm
+
+	column peak_signal_pct
+		dataType: double
+		summarizeBy: none
+		sourceColumn: peak_signal_pct
+
+	column boards
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: boards
+
+	column boards_inspected
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: boards_inspected
+
+	column boards_failed
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: boards_failed
+
+	column recipe_version
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: recipe_version
+
+	column peak_rule_1_n
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: peak_rule_1_n
+
+	column has_quarantined_batch
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: has_quarantined_batch
+
+	column has_maintenance
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: has_maintenance
+
+	partition bi_timeline_hourly = m
+		mode: import
+		source =
+				let
+					Source = PostgreSQL.Database("127.0.0.1:5434", "dwh"),
+					Tbl = Source{[Schema = "gold", Item = "bi_timeline_hourly"]}[Data],
+					Kept = Table.SelectColumns(Tbl, {"line_code", "line_name", "product_code", "recipe_labels", "batch_codes", "maintenance_codes", "maintenance_types", "reflow_hour_utc", "sim_hour", "defect_pct", "completeness_pct", "mean_fan_rpm", "min_fan_rpm", "peak_signal_pct", "boards", "boards_inspected", "boards_failed", "recipe_version", "peak_rule_1_n", "has_quarantined_batch", "has_maintenance"}, MissingField.UseNull),
+					Typed = Table.TransformColumnTypes(Kept, {{"line_code", type text}, {"line_name", type text}, {"product_code", type text}, {"recipe_labels", type text}, {"batch_codes", type text}, {"maintenance_codes", type text}, {"maintenance_types", type text}, {"reflow_hour_utc", type datetime}, {"sim_hour", type number}, {"defect_pct", type number}, {"completeness_pct", type number}, {"mean_fan_rpm", type number}, {"min_fan_rpm", type number}, {"peak_signal_pct", type number}, {"boards", Int64.Type}, {"boards_inspected", Int64.Type}, {"boards_failed", Int64.Type}, {"recipe_version", Int64.Type}, {"peak_rule_1_n", Int64.Type}, {"has_quarantined_batch", type logical}, {"has_maintenance", type logical}})
+				in
+					Typed
+
+	annotation PBI_ResultType = Table

@@ -1,0 +1,171 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "f8fc776bc18b437195cb",
+  "position": {
+    "x": 10,
+    "y": 190,
+    "z": 0,
+    "height": 300,
+    "width": 760
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "category_label"
+                }
+              },
+              "queryRef": "bi_incident_evidence.category_label"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "metric_name"
+                }
+              },
+              "queryRef": "bi_incident_evidence.metric_name"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "line_code"
+                }
+              },
+              "queryRef": "bi_incident_evidence.line_code"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "scope"
+                }
+              },
+              "queryRef": "bi_incident_evidence.scope"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "baseline_display"
+                }
+              },
+              "queryRef": "bi_incident_evidence.baseline_display"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "incident_display"
+                }
+              },
+              "queryRef": "bi_incident_evidence.incident_display"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "delta"
+                }
+              },
+              "queryRef": "bi_incident_evidence.delta"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "5a73d635d2264c4e967e",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "bi_incident_evidence"
+              }
+            },
+            "Property": "row_type"
+          }
+        },
+        "type": "Categorical",
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "a",
+              "Entity": "bi_incident_evidence",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "In": {
+                  "Expressions": [
+                    {
+                      "Column": {
+                        "Expression": {
+                          "SourceRef": {
+                            "Source": "a"
+                          }
+                        },
+                        "Property": "row_type"
+                      }
+                    }
+                  ],
+                  "Values": [
+                    [
+                      {
+                        "Literal": {
+                          "Value": "'metric'"
+                        }
+                      }
+                    ]
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,178 @@
+table bi_incident_evidence
+
+	column evidence_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: evidence_id
+
+	column incident_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: incident_id
+
+	column incident_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: incident_label
+
+	column incident_line_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: incident_line_code
+
+	column incident_triggers
+		dataType: string
+		summarizeBy: none
+		sourceColumn: incident_triggers
+
+	column incident_signal_metrics
+		dataType: string
+		summarizeBy: none
+		sourceColumn: incident_signal_metrics
+
+	column incident_status
+		dataType: string
+		summarizeBy: none
+		sourceColumn: incident_status
+
+	column line_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_code
+
+	column line_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_name
+
+	column scope
+		dataType: string
+		summarizeBy: none
+		sourceColumn: scope
+
+	column category
+		dataType: string
+		summarizeBy: none
+		sourceColumn: category
+
+	column category_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: category_label
+
+	column row_type
+		dataType: string
+		summarizeBy: none
+		sourceColumn: row_type
+
+	column metric_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: metric_name
+
+	column unit
+		dataType: string
+		summarizeBy: none
+		sourceColumn: unit
+
+	column baseline_text
+		dataType: string
+		summarizeBy: none
+		sourceColumn: baseline_text
+
+	column incident_text
+		dataType: string
+		summarizeBy: none
+		sourceColumn: incident_text
+
+	column baseline_display
+		dataType: string
+		summarizeBy: none
+		sourceColumn: baseline_display
+
+	column incident_display
+		dataType: string
+		summarizeBy: none
+		sourceColumn: incident_display
+
+	column onset_timing
+		dataType: string
+		summarizeBy: none
+		sourceColumn: onset_timing
+
+	column window_start_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: window_start_utc
+
+	column window_end_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: window_end_utc
+
+	column baseline_start_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: baseline_start_utc
+
+	column baseline_end_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: baseline_end_utc
+
+	column window_duration_h
+		dataType: double
+		summarizeBy: none
+		sourceColumn: window_duration_h
+
+	column baseline_value
+		dataType: double
+		summarizeBy: none
+		sourceColumn: baseline_value
+
+	column incident_value
+		dataType: double
+		summarizeBy: none
+		sourceColumn: incident_value
+
+	column delta
+		dataType: double
+		summarizeBy: none
+		sourceColumn: delta
+
+	column minutes_to_onset
+		dataType: double
+		summarizeBy: none
+		sourceColumn: minutes_to_onset
+
+	column completeness_pct
+		dataType: double
+		summarizeBy: none
+		sourceColumn: completeness_pct
+
+	column baseline_n
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: baseline_n
+
+	column incident_n
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: incident_n
+
+	partition bi_incident_evidence = m
+		mode: import
+		source =
+				let
+					Source = PostgreSQL.Database("127.0.0.1:5434", "dwh"),
+					Tbl = Source{[Schema = "gold", Item = "bi_incident_evidence"]}[Data],
+					Kept = Table.SelectColumns(Tbl, {"evidence_id", "incident_id", "incident_label", "incident_line_code", "incident_triggers", "incident_signal_metrics", "incident_status", "line_code", "line_name", "scope", "category", "category_label", "row_type", "metric_name", "unit", "baseline_text", "incident_text", "baseline_display", "incident_display", "onset_timing", "window_start_utc", "window_end_utc", "baseline_start_utc", "baseline_end_utc", "window_duration_h", "baseline_value", "incident_value", "delta", "minutes_to_onset", "completeness_pct", "baseline_n", "incident_n"}, MissingField.UseNull),
+					Typed = Table.TransformColumnTypes(Kept, {{"evidence_id", type text}, {"incident_id", type text}, {"incident_label", type text}, {"incident_line_code", type text}, {"incident_triggers", type text}, {"incident_signal_metrics", type text}, {"incident_status", type text}, {"line_code", type text}, {"line_name", type text}, {"scope", type text}, {"category", type text}, {"category_label", type text}, {"row_type", type text}, {"metric_name", type text}, {"unit", type text}, {"baseline_text", type text}, {"incident_text", type text}, {"baseline_display", type text}, {"incident_display", type text}, {"onset_timing", type text}, {"window_start_utc", type datetime}, {"window_end_utc", type datetime}, {"baseline_start_utc", type datetime}, {"baseline_end_utc", type datetime}, {"window_duration_h", type number}, {"baseline_value", type number}, {"incident_value", type number}, {"delta", type number}, {"minutes_to_onset", type number}, {"completeness_pct", type number}, {"baseline_n", Int64.Type}, {"incident_n", Int64.Type}})
+				in
+					Typed
+
+	annotation PBI_ResultType = Table

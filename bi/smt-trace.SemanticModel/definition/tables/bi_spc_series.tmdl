@@ -1,0 +1,166 @@
+table bi_spc_series
+
+	column board_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: board_code
+
+	column line_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_code
+
+	column line_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_name
+
+	column product_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: product_code
+
+	column recipe_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: recipe_label
+
+	column batch_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: batch_code
+
+	column metric_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: metric_name
+
+	column metric_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: metric_label
+
+	column unit
+		dataType: string
+		summarizeBy: none
+		sourceColumn: unit
+
+	column signal_rule
+		dataType: string
+		summarizeBy: none
+		sourceColumn: signal_rule
+
+	column reflow_start_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: reflow_start_utc
+
+	column reflow_hour_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: reflow_hour_utc
+
+	column sim_hour
+		dataType: double
+		summarizeBy: none
+		sourceColumn: sim_hour
+
+	column value
+		dataType: double
+		summarizeBy: none
+		sourceColumn: value
+
+	column moving_range
+		dataType: double
+		summarizeBy: none
+		sourceColumn: moving_range
+
+	column center
+		dataType: double
+		summarizeBy: none
+		sourceColumn: center
+
+	column ucl
+		dataType: double
+		summarizeBy: none
+		sourceColumn: ucl
+
+	column lcl
+		dataType: double
+		summarizeBy: none
+		sourceColumn: lcl
+
+	column mr_bar
+		dataType: double
+		summarizeBy: none
+		sourceColumn: mr_bar
+
+	column mr_ucl
+		dataType: double
+		summarizeBy: none
+		sourceColumn: mr_ucl
+
+	column lsl
+		dataType: double
+		summarizeBy: none
+		sourceColumn: lsl
+
+	column usl
+		dataType: double
+		summarizeBy: none
+		sourceColumn: usl
+
+	column z
+		dataType: double
+		summarizeBy: none
+		sourceColumn: z
+
+	column recipe_version
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: recipe_version
+
+	column signal_severity
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: signal_severity
+
+	column rule_1
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: rule_1
+
+	column rule_2
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: rule_2
+
+	column rule_3
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: rule_3
+
+	column rule_4
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: rule_4
+
+	column is_signal
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: is_signal
+
+	partition bi_spc_series = m
+		mode: import
+		source =
+				let
+					Source = PostgreSQL.Database("127.0.0.1:5434", "dwh"),
+					Tbl = Source{[Schema = "gold", Item = "bi_spc_series"]}[Data],
+					Kept = Table.SelectColumns(Tbl, {"board_code", "line_code", "line_name", "product_code", "recipe_label", "batch_code", "metric_name", "metric_label", "unit", "signal_rule", "reflow_start_utc", "reflow_hour_utc", "sim_hour", "value", "moving_range", "center", "ucl", "lcl", "mr_bar", "mr_ucl", "lsl", "usl", "z", "recipe_version", "signal_severity", "rule_1", "rule_2", "rule_3", "rule_4", "is_signal"}, MissingField.UseNull),
+					Typed = Table.TransformColumnTypes(Kept, {{"board_code", type text}, {"line_code", type text}, {"line_name", type text}, {"product_code", type text}, {"recipe_label", type text}, {"batch_code", type text}, {"metric_name", type text}, {"metric_label", type text}, {"unit", type text}, {"signal_rule", type text}, {"reflow_start_utc", type datetime}, {"reflow_hour_utc", type datetime}, {"sim_hour", type number}, {"value", type number}, {"moving_range", type number}, {"center", type number}, {"ucl", type number}, {"lcl", type number}, {"mr_bar", type number}, {"mr_ucl", type number}, {"lsl", type number}, {"usl", type number}, {"z", type number}, {"recipe_version", Int64.Type}, {"signal_severity", Int64.Type}, {"rule_1", type logical}, {"rule_2", type logical}, {"rule_3", type logical}, {"rule_4", type logical}, {"is_signal", type logical}})
+				in
+					Typed
+
+	annotation PBI_ResultType = Table

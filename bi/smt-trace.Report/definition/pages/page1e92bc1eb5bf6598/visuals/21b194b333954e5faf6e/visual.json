@@ -1,0 +1,95 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "21b194b333954e5faf6e",
+  "position": {
+    "x": 270,
+    "y": 520,
+    "z": 0,
+    "height": 190,
+    "width": 1000
+  },
+  "visual": {
+    "visualType": "lineChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_spc_series"
+                    }
+                  },
+                  "Property": "sim_hour"
+                }
+              },
+              "queryRef": "bi_spc_series.sim_hour",
+              "active": true
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Aggregation": {
+                  "Expression": {
+                    "Column": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Entity": "bi_spc_series"
+                        }
+                      },
+                      "Property": "moving_range"
+                    }
+                  },
+                  "Function": 1
+                }
+              },
+              "queryRef": "Avg(bi_spc_series.moving_range)"
+            },
+            {
+              "field": {
+                "Aggregation": {
+                  "Expression": {
+                    "Column": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Entity": "bi_spc_series"
+                        }
+                      },
+                      "Property": "mr_bar"
+                    }
+                  },
+                  "Function": 1
+                }
+              },
+              "queryRef": "Avg(bi_spc_series.mr_bar)"
+            },
+            {
+              "field": {
+                "Aggregation": {
+                  "Expression": {
+                    "Column": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Entity": "bi_spc_series"
+                        }
+                      },
+                      "Property": "mr_ucl"
+                    }
+                  },
+                  "Function": 1
+                }
+              },
+              "queryRef": "Avg(bi_spc_series.mr_ucl)"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

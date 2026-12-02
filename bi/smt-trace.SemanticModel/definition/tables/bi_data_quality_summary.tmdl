@@ -1,0 +1,87 @@
+table bi_data_quality_summary
+
+	column source
+		dataType: string
+		summarizeBy: none
+		sourceColumn: source
+
+	column check_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: check_name
+
+	column check_description
+		dataType: string
+		summarizeBy: none
+		sourceColumn: check_description
+
+	column status
+		dataType: string
+		summarizeBy: none
+		sourceColumn: status
+
+	column latest_dbt_status
+		dataType: string
+		summarizeBy: none
+		sourceColumn: latest_dbt_status
+
+	column latest_dbt_dag_run_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: latest_dbt_dag_run_id
+
+	column observed_n
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: observed_n
+
+	column total_n
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: total_n
+
+	column latest_dbt_tests_total
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: latest_dbt_tests_total
+
+	column latest_dbt_tests_failed
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: latest_dbt_tests_failed
+
+	column pct
+		dataType: double
+		summarizeBy: none
+		sourceColumn: pct
+
+	column last_business_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: last_business_utc
+
+	column last_loaded_at_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: last_loaded_at_utc
+
+	column latest_dbt_finished_at_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: latest_dbt_finished_at_utc
+
+	partition bi_data_quality_summary = m
+		mode: import
+		source =
+				let
+					Source = PostgreSQL.Database("127.0.0.1:5434", "dwh"),
+					Tbl = Source{[Schema = "gold", Item = "bi_data_quality_summary"]}[Data],
+					Kept = Table.SelectColumns(Tbl, {"source", "check_name", "check_description", "status", "latest_dbt_status", "latest_dbt_dag_run_id", "observed_n", "total_n", "latest_dbt_tests_total", "latest_dbt_tests_failed", "pct", "last_business_utc", "last_loaded_at_utc", "latest_dbt_finished_at_utc"}, MissingField.UseNull),
+					Typed = Table.TransformColumnTypes(Kept, {{"source", type text}, {"check_name", type text}, {"check_description", type text}, {"status", type text}, {"latest_dbt_status", type text}, {"latest_dbt_dag_run_id", type text}, {"observed_n", Int64.Type}, {"total_n", Int64.Type}, {"latest_dbt_tests_total", Int64.Type}, {"latest_dbt_tests_failed", Int64.Type}, {"pct", type number}, {"last_business_utc", type datetime}, {"last_loaded_at_utc", type datetime}, {"latest_dbt_finished_at_utc", type datetime}})
+				in
+					Typed
+
+	annotation PBI_ResultType = Table

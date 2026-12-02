@@ -1,0 +1,127 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "e60767183571427f903e",
+  "position": {
+    "x": 270,
+    "y": 350,
+    "z": 0,
+    "height": 360,
+    "width": 1000
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "line_code"
+                }
+              },
+              "queryRef": "bi_capability_windows.line_code"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "metric_label"
+                }
+              },
+              "queryRef": "bi_capability_windows.metric_label"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "window_label"
+                }
+              },
+              "queryRef": "bi_capability_windows.window_label"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "recipe_label"
+                }
+              },
+              "queryRef": "bi_capability_windows.recipe_label"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "sample_n"
+                }
+              },
+              "queryRef": "bi_capability_windows.sample_n"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "cp"
+                }
+              },
+              "queryRef": "bi_capability_windows.cp"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "cpk"
+                }
+              },
+              "queryRef": "bi_capability_windows.cpk"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "capability_band"
+                }
+              },
+              "queryRef": "bi_capability_windows.capability_band"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

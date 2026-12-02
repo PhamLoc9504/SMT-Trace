@@ -1,0 +1,116 @@
+table bi_batch_qc_summary
+
+	column line_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_code
+
+	column line_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_name
+
+	column product_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: product_code
+
+	column batch_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: batch_code
+
+	column material_type
+		dataType: string
+		summarizeBy: none
+		sourceColumn: material_type
+
+	column supplier
+		dataType: string
+		summarizeBy: none
+		sourceColumn: supplier
+
+	column current_status
+		dataType: string
+		summarizeBy: none
+		sourceColumn: current_status
+
+	column boards
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: boards
+
+	column boards_inspected
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: boards_inspected
+
+	column fails
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: fails
+
+	column paste_defects
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: paste_defects
+
+	column lines_using_batch
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: lines_using_batch
+
+	column defect_pct
+		dataType: double
+		summarizeBy: none
+		sourceColumn: defect_pct
+
+	column mean_void_pct
+		dataType: double
+		summarizeBy: none
+		sourceColumn: mean_void_pct
+
+	column first_sim_hour
+		dataType: double
+		summarizeBy: none
+		sourceColumn: first_sim_hour
+
+	column last_sim_hour
+		dataType: double
+		summarizeBy: none
+		sourceColumn: last_sim_hour
+
+	column first_reflow_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: first_reflow_utc
+
+	column last_reflow_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: last_reflow_utc
+
+	column is_shared
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: is_shared
+
+	column is_quarantined
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: is_quarantined
+
+	partition bi_batch_qc_summary = m
+		mode: import
+		source =
+				let
+					Source = PostgreSQL.Database("127.0.0.1:5434", "dwh"),
+					Tbl = Source{[Schema = "gold", Item = "bi_batch_qc_summary"]}[Data],
+					Kept = Table.SelectColumns(Tbl, {"line_code", "line_name", "product_code", "batch_code", "material_type", "supplier", "current_status", "boards", "boards_inspected", "fails", "paste_defects", "lines_using_batch", "defect_pct", "mean_void_pct", "first_sim_hour", "last_sim_hour", "first_reflow_utc", "last_reflow_utc", "is_shared", "is_quarantined"}, MissingField.UseNull),
+					Typed = Table.TransformColumnTypes(Kept, {{"line_code", type text}, {"line_name", type text}, {"product_code", type text}, {"batch_code", type text}, {"material_type", type text}, {"supplier", type text}, {"current_status", type text}, {"boards", Int64.Type}, {"boards_inspected", Int64.Type}, {"fails", Int64.Type}, {"paste_defects", Int64.Type}, {"lines_using_batch", Int64.Type}, {"defect_pct", type number}, {"mean_void_pct", type number}, {"first_sim_hour", type number}, {"last_sim_hour", type number}, {"first_reflow_utc", type datetime}, {"last_reflow_utc", type datetime}, {"is_shared", type logical}, {"is_quarantined", type logical}})
+				in
+					Typed
+
+	annotation PBI_ResultType = Table

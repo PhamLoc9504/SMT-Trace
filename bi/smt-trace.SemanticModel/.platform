@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "smt-trace"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "28905a2e-c4a8-59a4-be66-19a33a45bd6e"
+  }
+}

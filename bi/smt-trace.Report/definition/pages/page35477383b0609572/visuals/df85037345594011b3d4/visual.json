@@ -1,0 +1,37 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.0.0/schema.json",
+  "name": "df85037345594011b3d4",
+  "position": {
+    "x": 10,
+    "y": 120,
+    "z": 0,
+    "height": 170,
+    "width": 250
+  },
+  "visual": {
+    "visualType": "slicer",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "metric_label"
+                }
+              },
+              "queryRef": "bi_capability_windows.metric_label",
+              "active": true
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

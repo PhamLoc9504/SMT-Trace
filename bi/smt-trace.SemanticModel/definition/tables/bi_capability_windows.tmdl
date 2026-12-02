@@ -1,0 +1,151 @@
+table bi_capability_windows
+
+	column line_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_code
+
+	column line_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_name
+
+	column product_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: product_code
+
+	column metric_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: metric_name
+
+	column metric_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: metric_label
+
+	column unit
+		dataType: string
+		summarizeBy: none
+		sourceColumn: unit
+
+	column window_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: window_label
+
+	column recipe_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: recipe_code
+
+	column recipe_label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: recipe_label
+
+	column capability_band
+		dataType: string
+		summarizeBy: none
+		sourceColumn: capability_band
+
+	column window_seq
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: window_seq
+
+	column recipe_version
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: recipe_version
+
+	column sample_n
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: sample_n
+
+	column window_start_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: window_start_utc
+
+	column window_end_utc
+		dataType: dateTime
+		formatString: yyyy-MM-dd HH:mm
+		summarizeBy: none
+		sourceColumn: window_end_utc
+
+	column window_start_sim_hour
+		dataType: double
+		summarizeBy: none
+		sourceColumn: window_start_sim_hour
+
+	column window_end_sim_hour
+		dataType: double
+		summarizeBy: none
+		sourceColumn: window_end_sim_hour
+
+	column mean
+		dataType: double
+		summarizeBy: none
+		sourceColumn: mean
+
+	column sigma
+		dataType: double
+		summarizeBy: none
+		sourceColumn: sigma
+
+	column min_value
+		dataType: double
+		summarizeBy: none
+		sourceColumn: min_value
+
+	column max_value
+		dataType: double
+		summarizeBy: none
+		sourceColumn: max_value
+
+	column lsl
+		dataType: double
+		summarizeBy: none
+		sourceColumn: lsl
+
+	column usl
+		dataType: double
+		summarizeBy: none
+		sourceColumn: usl
+
+	column cp
+		dataType: double
+		summarizeBy: none
+		sourceColumn: cp
+
+	column cpu
+		dataType: double
+		summarizeBy: none
+		sourceColumn: cpu
+
+	column cpl
+		dataType: double
+		summarizeBy: none
+		sourceColumn: cpl
+
+	column cpk
+		dataType: double
+		summarizeBy: none
+		sourceColumn: cpk
+
+	partition bi_capability_windows = m
+		mode: import
+		source =
+				let
+					Source = PostgreSQL.Database("127.0.0.1:5434", "dwh"),
+					Tbl = Source{[Schema = "gold", Item = "bi_capability_windows"]}[Data],
+					Kept = Table.SelectColumns(Tbl, {"line_code", "line_name", "product_code", "metric_name", "metric_label", "unit", "window_label", "recipe_code", "recipe_label", "capability_band", "window_seq", "recipe_version", "sample_n", "window_start_utc", "window_end_utc", "window_start_sim_hour", "window_end_sim_hour", "mean", "sigma", "min_value", "max_value", "lsl", "usl", "cp", "cpu", "cpl", "cpk"}, MissingField.UseNull),
+					Typed = Table.TransformColumnTypes(Kept, {{"line_code", type text}, {"line_name", type text}, {"product_code", type text}, {"metric_name", type text}, {"metric_label", type text}, {"unit", type text}, {"window_label", type text}, {"recipe_code", type text}, {"recipe_label", type text}, {"capability_band", type text}, {"window_seq", Int64.Type}, {"recipe_version", Int64.Type}, {"sample_n", Int64.Type}, {"window_start_utc", type datetime}, {"window_end_utc", type datetime}, {"window_start_sim_hour", type number}, {"window_end_sim_hour", type number}, {"mean", type number}, {"sigma", type number}, {"min_value", type number}, {"max_value", type number}, {"lsl", type number}, {"usl", type number}, {"cp", type number}, {"cpu", type number}, {"cpl", type number}, {"cpk", type number}})
+				in
+					Typed
+
+	annotation PBI_ResultType = Table

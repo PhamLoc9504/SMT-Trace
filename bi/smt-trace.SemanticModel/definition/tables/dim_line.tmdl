@@ -1,0 +1,24 @@
+table dim_line
+
+	column line_code
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_code
+
+	column line_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_name
+
+	partition dim_line = m
+		mode: import
+		source =
+				let
+					Source = PostgreSQL.Database("127.0.0.1:5434", "dwh"),
+					Tbl = Source{[Schema = "gold", Item = "dim_line"]}[Data],
+					Kept = Table.SelectColumns(Tbl, {"line_code", "line_name"}, MissingField.UseNull),
+					Typed = Table.TransformColumnTypes(Kept, {{"line_code", type text}, {"line_name", type text}})
+				in
+					Typed
+
+	annotation PBI_ResultType = Table

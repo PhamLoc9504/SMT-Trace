@@ -11,8 +11,23 @@ Save your work in this folder:
 
 | File | What |
 |---|---|
+| `bi/smt-trace.pbip` | **generated Power BI Project** (model in TMDL, 4 report pages in PBIR). Open it, see below |
 | `bi/smt-trace.pbix` | the report (File → Save as) |
 | `bi/smt-trace.pdf` | an export for reviewers (File → Export → Export to PDF) |
+
+## Open the generated project
+
+`smt-trace.pbip` holds the semantic model (7 tables, relationships, the measures of `measures.dax` in a
+hidden-column table `_Measures`) and the 4 pages of "Suggested pages". It was generated as text and
+has not been opened in Power BI Desktop by its author, so expect to fix small things.
+
+1. Power BI Desktop → File → Options → Preview features → enable **Power BI Project (.pbip) save option** and
+   **Store reports using enhanced metadata format (PBIR)**; restart.
+2. Start the stack and let the DAG finish one green run, then open `bi/smt-trace.pbip`.
+3. Home → Refresh. Enter the database credentials (user `dwh`, password from `.env`) and choose an
+   unencrypted connection when asked.
+4. Pick one line and one metric in the slicers before a screenshot (page 1 averages over the selected rows).
+5. File → Save as `bi/smt-trace.pbix` if you want a single file.
 
 ## Connect
 

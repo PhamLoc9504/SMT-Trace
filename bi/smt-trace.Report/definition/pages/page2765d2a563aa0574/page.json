@@ -1,0 +1,8 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/1.0.0/schema.json",
+  "name": "page2765d2a563aa0574",
+  "displayName": "Root Cause & Batches",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280
+}

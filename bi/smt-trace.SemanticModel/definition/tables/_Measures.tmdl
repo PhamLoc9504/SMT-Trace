@@ -1,0 +1,61 @@
+table _Measures
+
+	measure 'SPC points' = COUNTROWS ( bi_spc_series )
+		formatString: 0
+
+	measure 'Rule 1 count' = CALCULATE ( COUNTROWS ( bi_spc_series ), bi_spc_series[signal_rule] = "Rule 1" )
+		formatString: 0
+
+	measure 'Signal %' = DIVIDE ( COUNTROWS ( FILTER ( bi_spc_series, bi_spc_series[is_signal] ) ), COUNTROWS ( bi_spc_series ) ) * 100
+		formatString: 0.00
+
+	measure 'Defect %' = DIVIDE ( SUM ( bi_timeline_hourly[boards_failed] ), SUM ( bi_timeline_hourly[boards_inspected] ) ) * 100
+		formatString: 0.00
+
+	measure 'QC completeness %' = DIVIDE ( SUM ( bi_timeline_hourly[boards_inspected] ), SUM ( bi_timeline_hourly[boards] ) ) * 100
+		formatString: 0.00
+
+	measure 'Batch defect %' = DIVIDE ( SUM ( bi_batch_qc_summary[fails] ), SUM ( bi_batch_qc_summary[boards_inspected] ) ) * 100
+		formatString: 0.00
+
+	measure 'Paste defect %' = DIVIDE ( SUM ( bi_batch_qc_summary[paste_defects] ), SUM ( bi_batch_qc_summary[boards_inspected] ) ) * 100
+		formatString: 0.00
+
+	measure 'Quarantined batches' = CALCULATE ( COUNTROWS ( bi_batch_qc_summary ), bi_batch_qc_summary[is_quarantined] = TRUE () )
+		formatString: 0
+
+	measure 'Min Cpk' = MIN ( bi_capability_windows[cpk] )
+		formatString: 0.000
+
+	measure 'Windows below 1.00' = CALCULATE ( COUNTROWS ( bi_capability_windows ), bi_capability_windows[capability_band] = "< 1.00" )
+		formatString: 0
+
+	measure Incidents = DISTINCTCOUNT ( bi_incident_evidence[incident_id] )
+		formatString: 0
+
+	measure 'Factor rows near onset' = CALCULATE ( COUNTROWS ( bi_incident_evidence ), bi_incident_evidence[row_type] = "factor", bi_incident_evidence[onset_timing] IN { "before onset", "≤ 30 min after" } )
+		formatString: 0
+
+	measure 'DQ issues' = CALCULATE ( COUNTROWS ( bi_data_quality_summary ), bi_data_quality_summary[status] = "issue" )
+		formatString: 0
+
+	measure 'Latest dbt status' = SELECTEDVALUE ( bi_data_quality_summary[latest_dbt_status], "none recorded" )
+
+	measure 'Latest dbt tests failed' = MAX ( bi_data_quality_summary[latest_dbt_tests_failed] )
+		formatString: 0
+
+	column Value
+		dataType: int64
+		isHidden
+		summarizeBy: none
+		sourceColumn: Value
+
+	partition _Measures = m
+		mode: import
+		source =
+				let
+					Source = #table(type table [Value = Int64.Type], {{1}})
+				in
+					Source
+
+	annotation PBI_ResultType = Table
