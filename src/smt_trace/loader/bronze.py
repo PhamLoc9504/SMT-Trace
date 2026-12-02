@@ -2,7 +2,8 @@
 
 Idempotent through `bronze.load_manifest`: a file listed there is never loaded again, and
 each file is loaded in one transaction (delete its rows, COPY, insert the manifest row).
-To reprocess a file, delete its manifest row and run again.
+To reprocess files on purpose, use the backfill command (`python -m smt_trace.backfill`), which
+reloads them with `load_file(..., replace=True)`.
 """
 
 import logging
@@ -95,14 +96,24 @@ def _read(s3, bucket: str, key: str) -> pa.Table:
     return pq.read_table(pa.BufferReader(body))
 
 
-def load_file(dsn: str, s3, bucket: str, key: str, schema: str = "bronze") -> ResultObject:
-    """Load one lake file in one transaction. data = rows loaded (0 if already in the manifest)."""
+def load_file(
+    dsn: str, s3, bucket: str, key: str, schema: str = "bronze", replace: bool = False
+) -> ResultObject:
+    """Load one lake file in one transaction. data = rows loaded (0 if already in the manifest).
+
+    With `replace`, a file already in the manifest is reloaded instead of skipped: its manifest
+    row and Bronze rows are deleted and written again in the same transaction, so the result is
+    the same rows with a new `_loaded_at` (never duplicates)."""
     try:
         source = source_of(key)
         table = _read(s3, bucket, key)
         manifest = sql.Identifier(schema, MANIFEST)
         target = sql.Identifier(schema, source)
         with UnitOfWork(dsn) as uow:
+            if replace:
+                uow.conn.execute(
+                    sql.SQL("DELETE FROM {} WHERE file_key = %s").format(manifest), (key,)
+                )
             already = uow.conn.execute(
                 sql.SQL("SELECT 1 FROM {} WHERE file_key = %s").format(manifest), (key,)
             ).fetchone()

@@ -1,9 +1,10 @@
 -- One row per board with telemetry: thermal profile metrics (see spc-and-evidence.md).
 -- Metrics use non-null temperature samples; each covers the time until the next one.
+-- mean_fan_rpm averages the non-null fan samples (numeric, so the value is exact).
 {% set liquidus_c = 217 %}
 
 with samples as (
-    select board_id, elapsed_s, board_temp_c, _loaded_at
+    select board_id, elapsed_s, board_temp_c, fan_rpm, _loaded_at
     from {{ ref('stg_telemetry') }}
 ),
 
@@ -24,6 +25,7 @@ counts as (
         board_id,
         count(*) as sample_count,
         count(*) filter (where board_temp_c is null) as temp_null_count,
+        round(avg(fan_rpm::numeric), 1) as mean_fan_rpm,
         max(_loaded_at) as _loaded_at
     from samples
     group by board_id
@@ -68,6 +70,7 @@ select
     coalesce(p.tal_s, 0) as tal_s,
     p.first_200_s - p.first_150_s as soak_time_s,
     r.ramp_rate_c_per_s,
+    c.mean_fan_rpm,
     c._loaded_at
 from counts as c
 left join profile as p on c.board_id = p.board_id

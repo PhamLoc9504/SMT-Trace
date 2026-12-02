@@ -1,7 +1,8 @@
 name: smt-trace
 
-# Infrastructure memory limits total 6528 MiB, plus 256 MiB each for the simulator, lake-sink
-# and the dashboard (7296 MiB in all).
+# Infrastructure memory limits total 6528 MiB, plus 256 MiB each for the simulator and lake-sink
+# (7040 MiB). The Streamlit dashboard is optional (profile dev-ui, +256 MiB); Power BI Desktop on
+# the host reads gold.bi_* directly.
 # All host ports are bound to 127.0.0.1 only.
 
 x-restart: &restart
@@ -248,9 +249,11 @@ services:
       POSTGRES_OLTP_DB: ${POSTGRES_OLTP_DB:?set in .env}
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
 
-  # Streamlit dashboard, reads the gold schema only: http://127.0.0.1:8501
+  # Optional Streamlit dev UI, reads the gold schema only: http://127.0.0.1:8501
+  # Not part of the default stack: docker compose --profile dev-ui up -d --wait dashboard
   dashboard:
     <<: *restart
+    profiles: ["dev-ui"]
     build:
       context: .
       dockerfile: docker/dashboard/Dockerfile
@@ -265,6 +268,10 @@ services:
       POSTGRES_DWH_USER: ${POSTGRES_DWH_USER:?set in .env}
       POSTGRES_DWH_PASSWORD: ${POSTGRES_DWH_PASSWORD:?set in .env}
       POSTGRES_DWH_DB: ${POSTGRES_DWH_DB:?set in .env}
+      # Optional OpenAI-compatible LLM for the incident report; blank = template mode only.
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
     ports:
       - "127.0.0.1:8501:8501"
     healthcheck:

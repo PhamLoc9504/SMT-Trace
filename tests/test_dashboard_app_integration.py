@@ -34,7 +34,34 @@ def test_app_renders_every_tab_without_errors(metric):
         "SPC charts (I-MR)",
         "Root cause timeline",
         "Capability (Cp/Cpk)",
+        "Data quality",
+        "Incident evidence",
     ]
+
+
+def test_incident_tab_renders_every_incident(monkeypatch):
+    from smt_trace.common.config import dwh_dsn
+    from smt_trace.services import gold
+
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)  # template mode, no network
+    incidents = gold.fetch_incidents(dwh_dsn())
+    assert incidents.success, incidents.error
+    if not incidents.data:
+        pytest.skip("no incident in Gold: replay a preset first")
+    at = AppTest.from_file(APP, default_timeout=120)
+    at.run()
+    picker = next(s for s in at.selectbox if s.label == "Incident")
+
+    for incident in incidents.data:
+        picker.select(incident["incident_id"]).run()
+        picker = next(s for s in at.selectbox if s.label == "Incident")
+
+        assert not at.exception
+        assert not at.error, [e.value for e in at.error]
+        assert picker.value == incident["incident_id"]
+        markdown = " ".join(m.value for m in at.markdown)
+        assert "Ranked hypotheses" in markdown or "No recorded factor" in markdown
+        assert any(s.label == "Show a cited evidence row" for s in at.selectbox)
 
 
 def test_app_shows_an_error_state_without_a_database(monkeypatch):

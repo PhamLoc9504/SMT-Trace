@@ -92,11 +92,12 @@ All OLTP writes go through repository functions that take a `UnitOfWork` and an 
 
 | Level | Scope | Needs the stack |
 |---|---|---|
-| Unit (`uv run pytest`) | deterministic ids and data, audit column handling, metric and SPC math, UnitOfWork rollback, report validator | no |
-| dbt tests | keys, relationships, SCD2, dedup, soft and hard delete, capability math (unit tests) | DWH |
-| Dashboard (`AppTest`) | every tab renders without exception or error box; error state without a database | DWH |
+| Unit (`uv run pytest`) | deterministic ids and data, audit column handling, metric and SPC math, UnitOfWork rollback; report template ranking on S1/S2/S3-shaped evidence, validator (ids, numbers at written precision, code tokens, times), LLM fallback with a fake `urlopen` (no network); backfill key selection, window bounds, CLI refusal and dry run (`tests/test_backfill.py`) | no |
+| dbt tests | keys, relationships, SCD2, dedup, soft and hard delete, capability math, incremental selection and completeness, incident merge and QC trigger (unit tests), evidence for every line (singular) | DWH |
+| Dashboard (`AppTest`) | every tab (5, including Data quality and Incident evidence) renders without exception or error box; the Incident evidence tab renders each incident with its report; error state without a database | DWH |
+| Backfill (integration) | `tests/test_backfill_integration.py`: in a throwaway Bronze schema, backfilling a window twice keeps the lake's exact rows, has no duplicate Kafka origins, leaves the manifest unchanged and gives a new `loaded_at` to the selected files only | DWH and RustFS |
 | Schema check | no `FOREIGN KEY` in project schemas; it checks nothing else ([query](data-model.md#integrity-checks)) | OLTP and DWH |
-| E2E (`scripts/smoke_e2e.py`) | Gold and the dashboard against the preset and ground truth (S1 window, control line, Cpk, shared batch); lake fully in Bronze (a loader rerun loads nothing); `--reset` replays `smoke` first | yes |
+| E2E (`scripts/smoke_e2e.py`) | Gold and the dashboard against the preset and ground truth (S1 window, control line, Cpk, shared batch; S2 quarantined batch and S3 fan drift on `full`, SKIP on `smoke`; detected incidents equal the scenarios and their template report is grounded, ranks the true cause first and rules out the distractor; injected faults, late QC and completeness, the data quality mart, the recorded dbt runs); incremental facts equal a full rebuild; lake fully in Bronze (a loader rerun loads nothing); `--reset` replays first, with late QC held and then released | yes |
 | CI (GitHub Actions, `.github/workflows/ci.yml`) | `ruff`, `pytest -m "not integration"`, `dbt build` on empty Postgres service containers (all dbt tests and unit tests), docs completeness, no FK | Postgres service containers only |
 
 Report failures with their output. Do not weaken a test or a ground-truth value to make a run pass.

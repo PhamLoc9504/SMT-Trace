@@ -9,10 +9,11 @@ product_code: PCB-X72
 
 # Injected data faults, in percent (each has its own random generator, so the process values
 # do not change): a telemetry message produced twice; a null in board_temp_c, fan_rpm,
-# void_pct or supplier.
+# void_pct or supplier; a QC inspection inserted 2-12 simulated hours after it took place.
 faults:
   duplicate_telemetry_pct: 2
   null_pct: 1
+  late_qc_pct: 5
 
 lines:
   - {line_code: SMT-02, offset_min: 0}
@@ -36,11 +37,16 @@ batch_starts:
   - {at_h: 29.75, line_codes: [SMT-02, SMT-03]}
   - {at_h: 44, line_codes: [SMT-02]}
   - {at_h: 50, line_codes: [SMT-03]}
+  # Both lines take the same new batch; its paste voids more and forms solder balls (latent,
+  # not in ERP). QA quarantines it at h62 and both lines move to a fresh batch.
+  - {at_h: 54, line_codes: [SMT-02, SMT-03], void_shift_pct: 7, paste_defect_pct: 10,
+     quarantine_at_h: 62}
+  - {at_h: 62, line_codes: [SMT-02, SMT-03]}
   - {at_h: 66, line_codes: [SMT-02]}
   - {at_h: 72, line_codes: [SMT-03]}
   - {at_h: 88, line_codes: [SMT-02]}
   - {at_h: 94, line_codes: [SMT-03]}
-  - {at_h: 110, line_codes: [SMT-02]}
+  - {at_h: 112, line_codes: [SMT-02]}
   - {at_h: 116, line_codes: [SMT-03]}
 
 maintenance:
@@ -52,6 +58,8 @@ maintenance:
      description: Exhaust filter check and thermocouple wiring inspection, duration_min: 30}
   - {at_h: 45.5, line_code: SMT-03, equipment_code: OVEN-SMT03, event_type: PREVENTIVE,
      description: Exhaust filter check and thermocouple wiring inspection, duration_min: 30}
+  - {at_h: 57, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: PREVENTIVE,
+     description: Reflow zone blower and fan guard inspection, duration_min: 30}
   - {at_h: 68.5, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: PREVENTIVE,
      description: Conveyor chain lubrication and edge rail inspection, duration_min: 30}
   - {at_h: 69.5, line_code: SMT-03, equipment_code: OVEN-SMT03, event_type: PREVENTIVE,
@@ -60,7 +68,19 @@ maintenance:
      description: Exhaust filter check and thermocouple wiring inspection, duration_min: 30}
   - {at_h: 93.5, line_code: SMT-03, equipment_code: OVEN-SMT03, event_type: PREVENTIVE,
      description: Exhaust filter check and thermocouple wiring inspection, duration_min: 30}
+  # The low-speed alarm on SMT-02, and the repair that ends it.
+  - {at_h: 100, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: INSPECTION,
+     description: Blower speed low alarm on reflow zones 6-7; blower checked and alarm reset,
+     duration_min: 20}
+  - {at_h: 110, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: CORRECTIVE,
+     description: Reflow zone 6-7 blower motor and bearing replaced, duration_min: 45}
   - {at_h: 116.5, line_code: SMT-02, equipment_code: OVEN-SMT02, event_type: PREVENTIVE,
      description: Conveyor chain lubrication and edge rail inspection, duration_min: 30}
   - {at_h: 117.5, line_code: SMT-03, equipment_code: OVEN-SMT03, event_type: PREVENTIVE,
      description: Conveyor chain lubrication and edge rail inspection, duration_min: 30}
+
+# Equipment condition (latent: only its effects reach telemetry, QC and the maintenance log).
+# The SMT-02 oven blower loses speed
+# gradually from h78; the corrective repair at h110 restores it.
+fan_wear:
+  - {line_code: SMT-02, start_h: 78, repair_h: 110, rpm_loss_pct: 20}

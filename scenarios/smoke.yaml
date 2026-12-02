@@ -9,10 +9,11 @@ product_code: PCB-X72
 
 # Injected data faults, in percent (each has its own random generator, so the process values
 # do not change): a telemetry message produced twice; a null in board_temp_c, fan_rpm,
-# void_pct or supplier.
+# void_pct or supplier; a QC inspection inserted 2-12 simulated hours after it took place.
 faults:
   duplicate_telemetry_pct: 2
   null_pct: 1
+  late_qc_pct: 5
 
 lines:
   - {line_code: SMT-02, offset_min: 0}

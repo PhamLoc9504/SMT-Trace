@@ -477,6 +477,8 @@ models:
         description: "{{ doc('col_soak_time_s') }}"
       - name: ramp_rate_c_per_s
         description: "{{ doc('col_ramp_rate_c_per_s') }}"
+      - name: mean_fan_rpm
+        description: "{{ doc('col_mean_fan_rpm') }}"
       - name: _loaded_at
         description: "{{ doc('col_loaded_at') }}"
 

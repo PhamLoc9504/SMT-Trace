@@ -183,22 +183,30 @@ def spc_figure(
     return fig
 
 
+QC_HOVER_FIELDS = ("fails", "inspections", "hour_utc", "boards", "completeness_pct")
+
+
 def timeline_figure(
     recipes: list[Row],
     usage: list[Row],
     maintenance: list[Row],
     qc_hourly: list[Row],
+    fan_hourly: list[Row],
     mode: str,
 ) -> go.Figure:
-    """Lanes per line (recipe version, batch in use, maintenance) above the hourly QC defect rate,
-    on one simulated-time axis."""
+    """Lanes per line (recipe version, batch in use, maintenance) above the hourly QC defect rate
+    and the hourly oven fan speed, on one simulated-time axis."""
     fig = make_subplots(
-        rows=2,
+        rows=3,
         cols=1,
         shared_xaxes=True,
-        row_heights=[0.55, 0.45],
-        vertical_spacing=0.08,
-        subplot_titles=("What ran on each line", "QC defect rate per reflow hour (%)"),
+        row_heights=[0.44, 0.28, 0.28],
+        vertical_spacing=0.07,
+        subplot_titles=(
+            "What ran on each line",
+            "QC defect rate per reflow hour (%)",
+            "Oven fan speed per reflow hour (rpm, mean of boards)",
+        ),
     )
     _left_titles(fig)
     ends = [u["last_reflow_utc"] for u in usage] + [
@@ -220,14 +228,15 @@ def timeline_figure(
         )
     for u in usage:
         shared = " (shared)" if u["lines_using_batch"] > 1 else ""
+        held = " · QUARANTINED" if u.get("current_status") == "QUARANTINED" else ""
         lanes.append(
             (
                 u["line_code"],
                 "batch",
                 u["first_reflow_utc"],
                 u["last_reflow_utc"],
-                f"{u['batch_code']}{shared}",
-                f"{u['batch_code']} · {u['boards']} boards",
+                f"{u['batch_code']}{shared}{held}",
+                f"{u['batch_code']} · {u['boards']} boards · now {u.get('current_status')}",
             )
         )
     for m in maintenance:
@@ -296,19 +305,40 @@ def timeline_figure(
                 name=lc,
                 legendgroup=lc,
                 showlegend=False,
-                customdata=[[q["fails"], q["inspections"], q["hour_utc"]] for q in qc],
+                customdata=[[q[k] for k in QC_HOVER_FIELDS] for q in qc],
                 hovertemplate=lc + "<br>%{customdata[2]|%m-%d %H}:00 UTC<br>"
-                "%{customdata[0]} of %{customdata[1]} failed (%{y:.1f} %)"
+                "%{customdata[0]} of %{customdata[1]} failed (%{y:.1f} %)<br>"
+                "QC %{customdata[1]}/%{customdata[3]} boards (completeness "
+                "%{customdata[4]:.1f} %)"
                 "<extra></extra>",
             ),
             row=2,
+            col=1,
+        )
+        fan = [f for f in fan_hourly if f["line_code"] == lc]
+        fig.add_trace(
+            go.Scatter(
+                x=[f["hour_utc"] + timedelta(minutes=30) for f in fan],
+                y=[f["mean_fan_rpm"] for f in fan],
+                mode="lines+markers",
+                line={"width": 2, "color": line_color(lc, mode)},
+                marker={"size": 6},
+                name=lc,
+                legendgroup=lc,
+                showlegend=False,
+                customdata=[[f["hour_utc"], f["min_fan_rpm"], f["boards"]] for f in fan],
+                hovertemplate=lc + "<br>%{customdata[0]|%m-%d %H}:00 UTC<br>"
+                "mean %{y:.0f} rpm, lowest board %{customdata[1]:.0f} rpm<br>"
+                "%{customdata[2]} boards<extra></extra>",
+            ),
+            row=3,
             col=1,
         )
 
     fig.update_yaxes(categoryorder="array", categoryarray=list(reversed(lane_order)), row=1, col=1)
     fig.update_xaxes(type="date")
     fig.update_yaxes(rangemode="tozero", row=2, col=1)
-    _base_layout(fig, mode, height=620)
+    _base_layout(fig, mode, height=820)
     fig.update_layout(barmode="overlay", bargap=0.25)
     return fig
 

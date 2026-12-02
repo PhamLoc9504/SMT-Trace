@@ -1,0 +1,98 @@
+// SMT-Trace - measure mẫu cho Power BI Desktop (Import từ gold.bi_*).
+//
+// Cách dùng: Home -> Enter data -> tạo bảng trống tên `_Measures`, rồi New measure và dán
+// từng measure bên dưới. Tên bảng/cột lấy từ dbt/models/gold/bi_*.sql.
+//
+// QUY TẮC:
+//  1. Luôn CỘNG số đếm rồi mới CHIA. Không bao giờ lấy trung bình các cột phần trăm theo giờ
+//     (defect_pct, completeness_pct, peak_signal_pct): giờ ít board sẽ bị tính ngang giờ nhiều board.
+//  2. Kiểm tra kiểu cột trong Model view sau khi Load:
+//     - Boolean: is_signal, rule_1..rule_4, is_quarantined, is_shared, has_quarantined_batch,
+//       has_maintenance (không null).
+//     - Số: boards, boards_inspected, boards_failed, fails, paste_defects, cpk, cp, sim_hour...
+//     - Văn bản: signal_rule, status, onset_timing, capability_band, latest_dbt_status...
+//     - Ngày giờ: mọi cột *_utc. Giữ nguyên, không đổi múi giờ (đã là UTC).
+//  3. Giới hạn spec (lsl, usl) và các mốc Cpk 1.00 / 1.33 chỉ mang tính minh họa,
+//     không phải giá trị do IPC-7530 quy định.
+
+// ---------------------------------------------------------------- Trang 1: SPC
+SPC points =
+COUNTROWS ( bi_spc_series )
+
+Rule 1 count =
+CALCULATE ( COUNTROWS ( bi_spc_series ), bi_spc_series[signal_rule] = "Rule 1" )
+
+Signal % =
+DIVIDE (
+    COUNTROWS ( FILTER ( bi_spc_series, bi_spc_series[is_signal] ) ),
+    COUNTROWS ( bi_spc_series )
+) * 100
+
+// ---------------------------------------------------------------- Trang 2: Root cause
+Defect % =
+DIVIDE (
+    SUM ( bi_timeline_hourly[boards_failed] ),
+    SUM ( bi_timeline_hourly[boards_inspected] )
+) * 100
+
+QC completeness % =
+DIVIDE (
+    SUM ( bi_timeline_hourly[boards_inspected] ),
+    SUM ( bi_timeline_hourly[boards] )
+) * 100
+
+// bi_batch_qc_summary dùng cột `fails` (không phải boards_failed).
+Batch defect % =
+DIVIDE (
+    SUM ( bi_batch_qc_summary[fails] ),
+    SUM ( bi_batch_qc_summary[boards_inspected] )
+) * 100
+
+Paste defect % =
+DIVIDE (
+    SUM ( bi_batch_qc_summary[paste_defects] ),
+    SUM ( bi_batch_qc_summary[boards_inspected] )
+) * 100
+
+Quarantined batches =
+CALCULATE (
+    COUNTROWS ( bi_batch_qc_summary ),
+    bi_batch_qc_summary[is_quarantined] = TRUE ()
+)
+
+// ---------------------------------------------------------------- Trang 3: Capability
+// MIN bỏ qua BLANK: cửa sổ có "n too small" (cpk null) không bị tính.
+Min Cpk =
+MIN ( bi_capability_windows[cpk] )
+
+Windows below 1.00 =
+CALCULATE (
+    COUNTROWS ( bi_capability_windows ),
+    bi_capability_windows[capability_band] = "< 1.00"
+)
+
+// ---------------------------------------------------------------- Trang 4: Incident & Data quality
+Incidents =
+DISTINCTCOUNT ( bi_incident_evidence[incident_id] )
+
+// Đếm HÀNG factor (mỗi dòng sản xuất một hàng), không phải số yếu tố khác nhau.
+// "before onset" và "≤ 30 min after" là các yếu tố còn có thể liên quan; "after onset" thì không.
+Factor rows near onset =
+CALCULATE (
+    COUNTROWS ( bi_incident_evidence ),
+    bi_incident_evidence[row_type] = "factor",
+    bi_incident_evidence[onset_timing] IN { "before onset", "≤ 30 min after" }
+)
+
+DQ issues =
+CALCULATE (
+    COUNTROWS ( bi_data_quality_summary ),
+    bi_data_quality_summary[status] = "issue"
+)
+
+// latest_dbt_status lặp trên mọi hàng (pass / warn / fail); là lần chạy dbt trước lần đang build.
+Latest dbt status =
+SELECTEDVALUE ( bi_data_quality_summary[latest_dbt_status], "none recorded" )
+
+Latest dbt tests failed =
+MAX ( bi_data_quality_summary[latest_dbt_tests_failed] )

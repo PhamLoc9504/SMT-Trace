@@ -2,13 +2,19 @@
 
 OLTP writes are committed in one UnitOfWork per simulated hour. Telemetry for that hour is
 produced and flushed after the commit.
+
+Late QC records (`Insert.late`) are written in simulated-time order by default. `hold` replays
+everything else; a later `release` writes only the held records, so the pipeline can run in
+between and see the gap.
 """
 
 import json
 import logging
 import time
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
 from datetime import datetime
+from typing import Literal
 
 from confluent_kafka import Producer
 from confluent_kafka.admin import AdminClient, NewTopic
@@ -26,22 +32,43 @@ ACTOR = "simulator"
 TELEMETRY_TOPIC = "smt.telemetry.reflow"
 TELEMETRY_PARTITIONS = 2
 
+LateMode = Literal["write", "hold", "release"]
 
-def run(preset: Preset, dsn: str, bootstrap: str, speed: float | None) -> ResultObject:
-    """Replay a preset. `speed=None` means as fast as possible; otherwise a time multiplier."""
+
+def select_events(events: Iterable[Event], late: LateMode) -> Iterator[Event]:
+    """`write`: every event; `hold`: all but late records; `release`: only late records."""
+    for event in events:
+        is_late = isinstance(event, Insert) and event.late
+        if late == "write" or (late == "hold") != is_late:
+            yield event
+
+
+def run(
+    preset: Preset, dsn: str, bootstrap: str, speed: float | None, late: LateMode = "write"
+) -> ResultObject:
+    """Replay a preset. `speed=None` means as fast as possible; otherwise a time multiplier.
+    `late="release"` writes only the held late records, at maximum speed."""
     try:
-        occupied = _non_empty_tables(dsn)
-        if occupied:
-            return ResultObject(
-                False,
-                data=occupied,
-                message="OLTP tables are not empty; a replay needs empty volumes "
-                "(docker compose down -v)",
-                error="not empty",
-            )
-        _ensure_topic(bootstrap)
+        if late == "release":
+            refusal = _release_refusal(preset, dsn)
+            if refusal:
+                return ResultObject(False, message=refusal, error="cannot release")
+            speed = None
+        else:
+            occupied = _non_empty_tables(dsn)
+            if occupied:
+                return ResultObject(
+                    False,
+                    data=occupied,
+                    message="OLTP tables are not empty; a replay needs empty volumes "
+                    "(docker compose down -v)",
+                    error="not empty",
+                )
+            _ensure_topic(bootstrap)
         writer = _Writer(dsn, bootstrap)
-        writer.replay(preset, speed)
+        if late == "release":
+            writer.load_live_boards()
+        writer.replay(preset, speed, late)
     except Exception as exc:
         logger.exception("simulation failed")
         return ResultObject(False, message=f"simulation {preset.name} failed", error=str(exc))
@@ -49,8 +76,27 @@ def run(preset: Preset, dsn: str, bootstrap: str, speed: float | None) -> Result
     return ResultObject(
         True,
         data=writer.stats(),
-        message=f"simulation {preset.name} done (seed {preset.seed}, {preset.duration_h:g} h)",
+        message=f"simulation {preset.name} done (seed {preset.seed}, {preset.duration_h:g} h"
+        + ("" if late == "write" else f", late QC {late}")
+        + ")",
     )
+
+
+def _release_refusal(preset: Preset, dsn: str) -> str | None:
+    """Why the held late records cannot be released now, or None."""
+    late_ids = [e.row["id"] for e in select_events(generate(preset), "release")]
+    with UnitOfWork(dsn) as uow:
+        boards = uow.conn.execute("SELECT count(*) FROM mes_production").fetchone()[0]
+        present = uow.conn.execute(
+            "SELECT count(*) FROM qc_inspection WHERE id = ANY(%s)", [late_ids]
+        ).fetchone()[0]
+    if not late_ids:
+        return f"preset {preset.name} has no late QC records to release"
+    if not boards:
+        return "OLTP is empty: replay with --hold-late first"
+    if present:
+        return f"{present} of {len(late_ids)} late QC records are already in OLTP"
+    return None
 
 
 def _non_empty_tables(dsn: str) -> list[str]:
@@ -89,19 +135,32 @@ class _Writer:
         self.inserts: Counter[str] = Counter()
         self.updates: Counter[str] = Counter()
         self.messages = 0
+        self.late_written = 0
+        self.late_held = 0
 
     def stats(self) -> dict:
         return {
             "inserts": dict(self.inserts),
             "updates": dict(self.updates),
             "telemetry_messages": self.messages,
+            "late_qc_written": self.late_written,
+            "late_qc_held": self.late_held,
         }
 
-    def replay(self, preset: Preset, speed: float | None) -> None:
+    def load_live_boards(self) -> None:
+        """Seed the reference cache from OLTP, for a release into an existing replay."""
+        with UnitOfWork(self.dsn) as uow:
+            rows = uow.conn.execute("SELECT id FROM mes_production WHERE NOT is_delete")
+            self.live_ids["mes_production"].update(r[0] for r in rows)
+
+    def replay(self, preset: Preset, speed: float | None, late: LateMode = "write") -> None:
         wall_start = time.monotonic()
         batch: list[Event] = []
         batch_hour: datetime | None = None
-        for event in generate(preset):
+        events = generate(preset)
+        if late == "hold":
+            events = self._count_held(events)
+        for event in select_events(events, late):
             hour = event.at.replace(minute=0, second=0, microsecond=0)
             if batch and hour != batch_hour:
                 self._write(batch)
@@ -120,6 +179,11 @@ class _Writer:
         if batch:
             self._write(batch)
 
+    def _count_held(self, events: Iterable[Event]) -> Iterator[Event]:
+        for event in events:
+            self.late_held += isinstance(event, Insert) and event.late
+            yield event
+
     def _write(self, events: list[Event]) -> None:
         with UnitOfWork(self.dsn) as uow:
             for event in events:
@@ -128,6 +192,7 @@ class _Writer:
                     repository.insert_row(uow, event.table, event.row, ACTOR)
                     self.live_ids[event.table].add(event.row["id"])
                     self.inserts[event.table] += 1
+                    self.late_written += event.late
                 elif isinstance(event, Update):
                     if event.id not in self.live_ids[event.table]:
                         raise ValueError(f"update of unknown {event.table} id {event.id}")

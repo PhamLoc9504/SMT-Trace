@@ -57,3 +57,24 @@ def s3_settings() -> S3Settings:
         secret_key=_required("RUSTFS_SECRET_KEY"),
         bucket=os.environ.get("S3_BUCKET", "smt-lake"),
     )
+
+
+@dataclass(frozen=True)
+class LLMSettings:
+    base_url: str
+    model: str
+    api_key: str | None
+
+
+def llm_settings() -> LLMSettings | None:
+    """An OpenAI-compatible chat completions endpoint, or None (template mode) unless both
+    LLM_BASE_URL and LLM_MODEL are set. LLM_API_KEY is optional (local servers need none)."""
+    base_url = os.environ.get("LLM_BASE_URL", "").strip()
+    model = os.environ.get("LLM_MODEL", "").strip()
+    if not base_url or not model:
+        return None
+    return LLMSettings(
+        base_url=base_url.rstrip("/"),
+        model=model,
+        api_key=os.environ.get("LLM_API_KEY", "").strip() or None,
+    )

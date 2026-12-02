@@ -37,8 +37,14 @@ class RecipeChange:
 
 @dataclass(frozen=True)
 class BatchStart:
+    """A new paste batch on some lines. The optional fields are the paste's latent behaviour
+    (never written to OLTP; ERP learns of it only through a quarantine) and its quarantine time."""
+
     at_h: float
     line_codes: tuple[str, ...]
+    void_shift_pct: float = 0.0  # added to the mean void percentage of boards using it
+    paste_defect_pct: float = 0.0  # extra QC failure probability, with paste defects
+    quarantine_at_h: float | None = None  # QA quarantines the batch (status QUARANTINED)
 
 
 @dataclass(frozen=True)
@@ -52,11 +58,24 @@ class Maintenance:
 
 
 @dataclass(frozen=True)
+class FanWear:
+    """An oven blower that wears: its speed falls linearly from `start_h` until the repair at
+    `repair_h`, where it is back to nominal. Latent equipment state, never written to OLTP; the
+    maintenance log records only what technicians saw and did."""
+
+    line_code: str
+    start_h: float
+    repair_h: float
+    rpm_loss_pct: float  # speed lost just before the repair, in percent of nominal
+
+
+@dataclass(frozen=True)
 class Faults:
     """Injected data faults, in percent. A preset without a `faults:` section injects none."""
 
     duplicate_telemetry_pct: float = 0.0  # a telemetry message is produced twice
     null_pct: float = 0.0  # an eligible value (board_temp_c, fan_rpm, void_pct, supplier) is null
+    late_qc_pct: float = 0.0  # a QC inspection reaches the system 2-12 simulated hours late
 
 
 @dataclass(frozen=True)
@@ -74,6 +93,7 @@ class Preset:
     batch_starts: tuple[BatchStart, ...]
     maintenance: tuple[Maintenance, ...]
     faults: Faults = Faults()
+    fan_wear: tuple[FanWear, ...] = ()
 
 
 def load_preset(name: str, directory: Path = SCENARIOS_DIR) -> Preset:
@@ -94,9 +114,10 @@ def load_preset(name: str, directory: Path = SCENARIOS_DIR) -> Preset:
         recipe=RecipeSettings(**raw["recipe"]),
         recipe_changes=tuple(RecipeChange(**item) for item in raw["recipe_changes"]),
         batch_starts=tuple(
-            BatchStart(at_h=item["at_h"], line_codes=tuple(item["line_codes"]))
+            BatchStart(**{**item, "line_codes": tuple(item["line_codes"])})
             for item in raw["batch_starts"]
         ),
         maintenance=tuple(Maintenance(**item) for item in raw["maintenance"]),
         faults=Faults(**raw.get("faults", {})),
+        fan_wear=tuple(FanWear(**item) for item in raw.get("fan_wear", [])),
     )
