@@ -1,8 +1,0 @@
-{
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/1.0.0/schema.json",
-  "name": "page1e92bc1eb5bf6598",
-  "displayName": "SPC Monitoring",
-  "displayOption": "FitToPage",
-  "height": 720,
-  "width": 1280
-}

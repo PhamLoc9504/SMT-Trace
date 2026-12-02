@@ -492,12 +492,34 @@ Mẹo chung:
 
 ## 6. Hoàn thiện và lưu
 
-1. **Màu nhất quán** ở mọi trang: `SMT-02` xanh dương, `SMT-03` cam. Đỏ và hổ phách **chỉ** dành cho tín hiệu / cảnh báo. Mỗi chỗ dùng màu để phân biệt đều kèm hình (marker) hoặc nhãn.
+1. **Màu nhất quán** ở mọi trang: `SMT-02` xanh dương `#2563EB`, `SMT-03` cam `#EA580C`. Đỏ `#DC2626` và hổ phách `#D97706` **chỉ** dành cho tín hiệu / cảnh báo. Mỗi chỗ dùng màu để phân biệt đều kèm hình (marker) hoặc nhãn.
+
+   | Ý nghĩa | Màu |
+   |---|---|
+   | Nền trang / thẻ visual / viền | `#F4F6F9` / `#FFFFFF` / `#E2E8F0` |
+   | Dải tiêu đề, chữ chính | `#0F172A` |
+   | Rule 1 / Rule 2-4 | `#DC2626` / `#D97706` |
+   | In control / No limits | `#64748B` / `#94A3B8` |
+   | Data quality: clean / issue / info | xanh ngọc `#0D9488` (nền `#CCFBF1`) / đỏ (nền `#FEE2E2`) / xám (nền `#F1F5F9`) |
+   | Cpk: `< 1.00` / `< 1.33` / `>= 1.33` | nền `#FEE2E2` / `#FEF3C7` / `#CCFBF1` |
+
+   Cấu trúc mỗi trang (canvas 16:9, 1280x720, lề 16 px): dải tiêu đề (tên trang và ghi chú ngắn) ở trên cùng, rồi hàng bộ lọc, hàng thẻ KPI, rồi biểu đồ và bảng theo thứ tự đọc. Mọi visual là thẻ trắng có viền mảnh. Tệp `smt-trace.pbip` đã áp dụng sẵn kiểu này. Giới hạn spec và mốc 1.00 / 1.33 chỉ mang tính minh họa, không phải giá trị IPC-7530. Báo cáo chỉ mô tả quan sát, không kết luận nguyên nhân; bản tường thuật có kiểm chứng nằm ở Streamlit `dev-ui`.
 2. **Tiêu đề**: mỗi biểu đồ có tiêu đề nói rõ đơn vị (Format visual > General > Title).
 3. **Căn chỉnh**: dùng `View > Show gridlines` và `Format > Align` để các biểu đồ ngay hàng.
 4. **Đặt tên** trang đúng như mục 5.
 5. **Lưu**: `File > Save as`, lưu vào `bi\smt-trace.pbix` trong thư mục dự án.
 6. **Xuất PDF**: `File > Export > Export to PDF`, lưu `bi\smt-trace.pdf` cho người xem.
+
+### Chỉnh nhanh sau khi mở `smt-trace.pbip` và Refresh
+
+Tệp được sinh bằng text và chưa được thử trên Desktop, nên kiểm tra các điểm sau:
+
+1. Trang 1: slicer **Metric** đang chọn một giá trị (mặc định Peak temperature). Slicer **Line** để trống thì cả hai biểu đồ hiện.
+2. Trang 1: đường `ucl`/`lcl` nét đứt, `lsl`/`usl` nét chấm. Nếu chưa đúng, đặt trong Format visual > Lines.
+3. Trang 1: điểm tín hiệu có hình khác nhau (Rule 1 hình X, Rule 2-4 hình thoi) trong Format visual > Markers.
+4. Trang 3: hai đường tham chiếu 1.00 và 1.33 có nhãn "illustrative". Nếu thiếu, thêm bằng Analytics > Constant line.
+5. Các ô tô màu có điều kiện (bảng lô, ma trận Cpk, `onset_timing`, `status`) hiện đúng. Nếu không, đặt lại theo mục 5.
+6. Sau khi chỉnh, `File > Save` để Desktop ghi lại tệp theo đúng định dạng của nó.
 
 ---
 
