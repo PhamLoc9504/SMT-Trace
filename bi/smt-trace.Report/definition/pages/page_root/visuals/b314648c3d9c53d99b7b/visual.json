@@ -1,12 +1,12 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
-  "name": "1e88add79c2855e79dc2",
+  "name": "b314648c3d9c53d99b7b",
   "position": {
-    "x": 776,
-    "y": 564,
-    "z": 12,
-    "height": 136,
-    "width": 488
+    "x": 632,
+    "y": 476,
+    "z": 11,
+    "height": 228,
+    "width": 632
   },
   "visual": {
     "visualType": "tableEx",
@@ -61,6 +61,19 @@
                       "Entity": "bi_batch_qc_summary"
                     }
                   },
+                  "Property": "fails"
+                }
+              },
+              "queryRef": "bi_batch_qc_summary.fails"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_batch_qc_summary"
+                    }
+                  },
                   "Property": "defect_pct"
                 }
               },
@@ -91,6 +104,19 @@
                 }
               },
               "queryRef": "bi_batch_qc_summary.mean_void_pct"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_batch_qc_summary"
+                    }
+                  },
+                  "Property": "lines_using_batch"
+                }
+              },
+              "queryRef": "bi_batch_qc_summary.lines_using_batch"
             },
             {
               "field": {
@@ -156,7 +182,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#FDE68A'"
+                              "Value": "'#FEF3C7'"
                             }
                           }
                         }
@@ -209,7 +235,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#E2E8F0'"
+                              "Value": "'#F1F5F9'"
                             }
                           }
                         }
@@ -280,7 +306,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -316,7 +342,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Paste batch QC by line (quarantined / shared highlighted)'"
+                  "Value": "'Paste batch QC by line'"
                 }
               }
             },
@@ -325,7 +351,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#0E7490'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

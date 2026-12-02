@@ -1,12 +1,12 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
-  "name": "3ba719146e995d0bb76d",
+  "name": "fec9a4901ce2589ab43b",
   "position": {
     "x": 432,
     "y": 80,
     "z": 3,
     "height": 56,
-    "width": 480
+    "width": 400
   },
   "visual": {
     "visualType": "slicer",
@@ -19,13 +19,13 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "bi_capability_windows"
+                      "Entity": "dim_line"
                     }
                   },
-                  "Property": "metric_label"
+                  "Property": "line_name"
                 }
               },
-              "queryRef": "bi_capability_windows.metric_label",
+              "queryRef": "dim_line.line_name",
               "active": true
             }
           ]
@@ -95,7 +95,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -131,7 +131,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Metric'"
+                  "Value": "'Line'"
                 }
               }
             },
@@ -140,7 +140,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#047857'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

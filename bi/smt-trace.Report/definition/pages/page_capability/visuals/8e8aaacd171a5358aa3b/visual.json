@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "8e8aaacd171a5358aa3b",
   "position": {
-    "x": 776,
+    "x": 648,
     "y": 236,
     "z": 9,
-    "height": 468,
-    "width": 488
+    "height": 276,
+    "width": 616
   },
   "visual": {
     "visualType": "pivotTable",
@@ -22,10 +22,10 @@
                       "Entity": "bi_capability_windows"
                     }
                   },
-                  "Property": "metric_label"
+                  "Property": "capability_band"
                 }
               },
-              "queryRef": "bi_capability_windows.metric_label"
+              "queryRef": "bi_capability_windows.capability_band"
             },
             {
               "field": {
@@ -122,7 +122,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#FECACA'"
+                              "Value": "'#FEE2E2'"
                             }
                           }
                         },
@@ -154,7 +154,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#FDE68A'"
+                              "Value": "'#FEF3C7'"
                             }
                           }
                         },
@@ -186,7 +186,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#A7F3D0'"
+                              "Value": "'#CCFBF1'"
                             }
                           }
                         }
@@ -257,7 +257,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -293,7 +293,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Capability matrix: Cpk (red < 1.00, amber < 1.33, teal >= 1.33)'"
+                  "Value": "'Capability matrix by band (Cpk)'"
                 }
               }
             },
@@ -302,7 +302,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#047857'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

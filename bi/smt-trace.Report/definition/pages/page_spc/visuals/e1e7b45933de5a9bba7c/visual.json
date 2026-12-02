@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "e1e7b45933de5a9bba7c",
   "position": {
-    "x": 0,
-    "y": 0,
+    "x": 16,
+    "y": 12,
     "z": 1,
-    "height": 64,
-    "width": 1280
+    "height": 56,
+    "width": 1248
   },
   "visual": {
     "visualType": "textbox",
@@ -20,9 +20,9 @@
                   {
                     "value": "SPC Monitoring",
                     "textStyle": {
-                      "fontSize": "20pt",
+                      "fontSize": "16pt",
                       "fontWeight": "bold",
-                      "color": "#FFFFFF"
+                      "color": "#0F172A"
                     }
                   }
                 ]
@@ -30,10 +30,10 @@
               {
                 "textRuns": [
                   {
-                    "value": "Individuals and moving-range charts per reflow board. Limits are frozen from the baseline window. Spec limits are illustrative SAC305 values, not mandated by IPC-7530.",
+                    "value": "I-MR charts per reflow board, limits frozen from the baseline window. Spec limits (LSL/USL) are illustrative SAC305 values, not mandated by IPC-7530.",
                     "textStyle": {
-                      "fontSize": "10pt",
-                      "color": "#CBD5E1"
+                      "fontSize": "9pt",
+                      "color": "#475569"
                     }
                   }
                 ]
@@ -59,7 +59,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#6D28D9'"
+                      "Value": "'#FFFFFF'"
                     }
                   }
                 }
@@ -69,6 +69,44 @@
               "expr": {
                 "Literal": {
                   "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "border": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#E2E8F0'"
+                    }
+                  }
+                }
+              }
+            },
+            "width": {
+              "expr": {
+                "Literal": {
+                  "Value": "1D"
+                }
+              }
+            },
+            "radius": {
+              "expr": {
+                "Literal": {
+                  "Value": "6D"
                 }
               }
             }

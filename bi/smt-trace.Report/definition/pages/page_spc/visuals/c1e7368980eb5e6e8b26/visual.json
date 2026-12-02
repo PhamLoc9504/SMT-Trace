@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "c1e7368980eb5e6e8b26",
   "position": {
-    "x": 928,
+    "x": 848,
     "y": 80,
     "z": 4,
     "height": 56,
-    "width": 336
+    "width": 416
   },
   "visual": {
     "visualType": "textbox",
@@ -18,7 +18,7 @@
               {
                 "textRuns": [
                   {
-                    "value": "Colour: SMT-02 blue, SMT-03 orange. Red = Rule 1 signal, amber = Rule 2-4 signal.",
+                    "value": "SMT-02 blue, SMT-03 orange. Signals: Rule 1 red, Rule 2-4 amber, in control slate. UCL/LCL dashed, LSL/USL dotted.",
                     "textStyle": {
                       "fontSize": "10pt",
                       "color": "#475569"
@@ -78,7 +78,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }

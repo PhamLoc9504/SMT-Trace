@@ -6,7 +6,7 @@
     "y": 568,
     "z": 10,
     "height": 136,
-    "width": 860
+    "width": 1248
   },
   "visual": {
     "visualType": "tableEx",
@@ -39,6 +39,19 @@
                 }
               },
               "queryRef": "bi_data_quality_summary.check_name"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_data_quality_summary"
+                    }
+                  },
+                  "Property": "check_description"
+                }
+              },
+              "queryRef": "bi_data_quality_summary.check_description"
             },
             {
               "field": {
@@ -130,7 +143,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#FECACA'"
+                              "Value": "'#FEE2E2'"
                             }
                           }
                         },
@@ -157,7 +170,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#A7F3D0'"
+                              "Value": "'#CCFBF1'"
                             }
                           }
                         },
@@ -184,7 +197,7 @@
                           },
                           "Value": {
                             "Literal": {
-                              "Value": "'#E2E8F0'"
+                              "Value": "'#F1F5F9'"
                             }
                           }
                         }
@@ -255,7 +268,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -300,7 +313,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#BE185D'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

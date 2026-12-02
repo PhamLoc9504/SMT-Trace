@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "04dd1e3bf53b53a8b03a",
   "position": {
-    "x": 0,
-    "y": 0,
+    "x": 16,
+    "y": 12,
     "z": 1,
-    "height": 64,
-    "width": 1280
+    "height": 56,
+    "width": 1248
   },
   "visual": {
     "visualType": "textbox",
@@ -20,9 +20,9 @@
                   {
                     "value": "Incident Evidence & Data Quality",
                     "textStyle": {
-                      "fontSize": "20pt",
+                      "fontSize": "16pt",
                       "fontWeight": "bold",
-                      "color": "#FFFFFF"
+                      "color": "#0F172A"
                     }
                   }
                 ]
@@ -30,10 +30,10 @@
               {
                 "textRuns": [
                   {
-                    "value": "Evidence rows state observations, not verdicts. The validated, cited narrative is in the optional Streamlit dev-ui. Data quality is system-level.",
+                    "value": "Evidence rows are observations, not verdicts. The validated, cited narrative stays in the optional Streamlit dev-ui. Data quality below is system-level.",
                     "textStyle": {
-                      "fontSize": "10pt",
-                      "color": "#CBD5E1"
+                      "fontSize": "9pt",
+                      "color": "#475569"
                     }
                   }
                 ]
@@ -59,7 +59,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#BE185D'"
+                      "Value": "'#FFFFFF'"
                     }
                   }
                 }
@@ -69,6 +69,44 @@
               "expr": {
                 "Literal": {
                   "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "border": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#E2E8F0'"
+                    }
+                  }
+                }
+              }
+            },
+            "width": {
+              "expr": {
+                "Literal": {
+                  "Value": "1D"
+                }
+              }
+            },
+            "radius": {
+              "expr": {
+                "Literal": {
+                  "Value": "6D"
                 }
               }
             }

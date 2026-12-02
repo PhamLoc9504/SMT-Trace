@@ -5,8 +5,8 @@
     "x": 16,
     "y": 236,
     "z": 8,
-    "height": 228,
-    "width": 744
+    "height": 468,
+    "width": 616
   },
   "visual": {
     "visualType": "clusteredColumnChart",
@@ -122,7 +122,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#F97316'"
+                      "Value": "'#EA580C'"
                     }
                   }
                 }
@@ -299,7 +299,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -335,7 +335,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Cpk by recipe window and line (targets illustrative)'"
+                  "Value": "'Cpk by recipe window, SMT-02 vs SMT-03 (targets 1.00 / 1.33 illustrative)'"
                 }
               }
             },
@@ -344,7 +344,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#047857'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

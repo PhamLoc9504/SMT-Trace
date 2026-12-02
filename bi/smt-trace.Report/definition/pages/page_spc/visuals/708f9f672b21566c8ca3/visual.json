@@ -474,7 +474,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -510,7 +510,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'SMT-02: value with frozen control limits (I-chart)'"
+                  "Value": "'SMT-02 · individuals chart (value, centre, control and spec limits)'"
                 }
               }
             },
@@ -519,7 +519,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#6D28D9'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

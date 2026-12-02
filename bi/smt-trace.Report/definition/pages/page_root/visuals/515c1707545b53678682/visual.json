@@ -5,8 +5,8 @@
     "x": 16,
     "y": 396,
     "z": 8,
-    "height": 144,
-    "width": 744
+    "height": 148,
+    "width": 600
   },
   "visual": {
     "visualType": "lineChart",
@@ -122,7 +122,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#F97316'"
+                      "Value": "'#EA580C'"
                     }
                   }
                 }
@@ -205,7 +205,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -250,7 +250,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#0E7490'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

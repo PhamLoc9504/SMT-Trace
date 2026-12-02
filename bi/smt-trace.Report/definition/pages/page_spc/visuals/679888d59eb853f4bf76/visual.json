@@ -2,7 +2,7 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
   "name": "679888d59eb853f4bf76",
   "position": {
-    "x": 632,
+    "x": 648,
     "y": 236,
     "z": 9,
     "height": 224,
@@ -154,7 +154,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#F97316'"
+                      "Value": "'#EA580C'"
                     }
                   }
                 }
@@ -474,7 +474,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -510,7 +510,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'SMT-03: value with frozen control limits (I-chart)'"
+                  "Value": "'SMT-03 · individuals chart (value, centre, control and spec limits)'"
                 }
               }
             },
@@ -519,7 +519,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#6D28D9'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

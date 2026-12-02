@@ -1,12 +1,12 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
-  "name": "7337d004cf415c85b856",
+  "name": "56b9eddb79d757bda8e2",
   "position": {
     "x": 432,
     "y": 80,
     "z": 3,
     "height": 56,
-    "width": 480
+    "width": 400
   },
   "visual": {
     "visualType": "slicer",
@@ -19,13 +19,13 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "bi_spc_series"
+                      "Entity": "dim_line"
                     }
                   },
-                  "Property": "metric_label"
+                  "Property": "line_name"
                 }
               },
-              "queryRef": "bi_spc_series.metric_label",
+              "queryRef": "dim_line.line_name",
               "active": true
             }
           ]
@@ -41,26 +41,6 @@
               "expr": {
                 "Literal": {
                   "Value": "'Dropdown'"
-                }
-              }
-            }
-          }
-        }
-      ],
-      "selection": [
-        {
-          "properties": {
-            "singleSelect": {
-              "expr": {
-                "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "selectAllCheckboxEnabled": {
-              "expr": {
-                "Literal": {
-                  "Value": "false"
                 }
               }
             }
@@ -115,7 +95,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -151,7 +131,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Metric (one at a time)'"
+                  "Value": "'Line'"
                 }
               }
             },
@@ -160,7 +140,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#6D28D9'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }
@@ -184,62 +164,5 @@
         }
       ]
     }
-  },
-  "filterConfig": {
-    "filters": [
-      {
-        "name": "7adbac32c3265bd18822",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "bi_spc_series"
-              }
-            },
-            "Property": "metric_label"
-          }
-        },
-        "type": "Categorical",
-        "filter": {
-          "Version": 2,
-          "From": [
-            {
-              "Name": "a",
-              "Entity": "bi_spc_series",
-              "Type": 0
-            }
-          ],
-          "Where": [
-            {
-              "Condition": {
-                "In": {
-                  "Expressions": [
-                    {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Source": "a"
-                          }
-                        },
-                        "Property": "metric_label"
-                      }
-                    }
-                  ],
-                  "Values": [
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Peak temperature (°C)'"
-                        }
-                      }
-                    ]
-                  ]
-                }
-              }
-            }
-          ]
-        }
-      }
-    ]
   }
 }

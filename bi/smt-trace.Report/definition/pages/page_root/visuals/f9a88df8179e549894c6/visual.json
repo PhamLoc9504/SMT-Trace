@@ -1,12 +1,12 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
-  "name": "1f17fc386ec450a1ad87",
+  "name": "f9a88df8179e549894c6",
   "position": {
-    "x": 16,
+    "x": 632,
     "y": 236,
-    "z": 7,
-    "height": 276,
-    "width": 760
+    "z": 10,
+    "height": 224,
+    "width": 632
   },
   "visual": {
     "visualType": "tableEx",
@@ -19,97 +19,154 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "bi_incident_evidence"
+                      "Entity": "bi_timeline_hourly"
                     }
                   },
-                  "Property": "category_label"
+                  "Property": "sim_hour"
                 }
               },
-              "queryRef": "bi_incident_evidence.category_label"
+              "queryRef": "bi_timeline_hourly.sim_hour"
             },
             {
               "field": {
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "bi_incident_evidence"
-                    }
-                  },
-                  "Property": "metric_name"
-                }
-              },
-              "queryRef": "bi_incident_evidence.metric_name"
-            },
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "bi_incident_evidence"
+                      "Entity": "bi_timeline_hourly"
                     }
                   },
                   "Property": "line_code"
                 }
               },
-              "queryRef": "bi_incident_evidence.line_code"
+              "queryRef": "bi_timeline_hourly.line_code"
             },
             {
               "field": {
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "bi_incident_evidence"
+                      "Entity": "bi_timeline_hourly"
                     }
                   },
-                  "Property": "scope"
+                  "Property": "recipe_labels"
                 }
               },
-              "queryRef": "bi_incident_evidence.scope"
+              "queryRef": "bi_timeline_hourly.recipe_labels"
             },
             {
               "field": {
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "bi_incident_evidence"
+                      "Entity": "bi_timeline_hourly"
                     }
                   },
-                  "Property": "baseline_display"
+                  "Property": "batch_codes"
                 }
               },
-              "queryRef": "bi_incident_evidence.baseline_display"
+              "queryRef": "bi_timeline_hourly.batch_codes"
             },
             {
               "field": {
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "bi_incident_evidence"
+                      "Entity": "bi_timeline_hourly"
                     }
                   },
-                  "Property": "incident_display"
+                  "Property": "has_quarantined_batch"
                 }
               },
-              "queryRef": "bi_incident_evidence.incident_display"
+              "queryRef": "bi_timeline_hourly.has_quarantined_batch"
             },
             {
               "field": {
                 "Column": {
                   "Expression": {
                     "SourceRef": {
-                      "Entity": "bi_incident_evidence"
+                      "Entity": "bi_timeline_hourly"
                     }
                   },
-                  "Property": "delta"
+                  "Property": "maintenance_codes"
                 }
               },
-              "queryRef": "bi_incident_evidence.delta"
+              "queryRef": "bi_timeline_hourly.maintenance_codes"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_timeline_hourly"
+                    }
+                  },
+                  "Property": "maintenance_types"
+                }
+              },
+              "queryRef": "bi_timeline_hourly.maintenance_types"
             }
           ]
         }
       }
     },
     "drillFilterOtherVisuals": true,
+    "objects": {
+      "values": [
+        {
+          "properties": {
+            "backColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Conditional": {
+                      "Cases": [
+                        {
+                          "Condition": {
+                            "Comparison": {
+                              "ComparisonKind": 0,
+                              "Left": {
+                                "Column": {
+                                  "Expression": {
+                                    "SourceRef": {
+                                      "Entity": "bi_timeline_hourly"
+                                    }
+                                  },
+                                  "Property": "has_quarantined_batch"
+                                }
+                              },
+                              "Right": {
+                                "Literal": {
+                                  "Value": "true"
+                                }
+                              }
+                            }
+                          },
+                          "Value": {
+                            "Literal": {
+                              "Value": "'#FEF3C7'"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "data": [
+              {
+                "dataViewWildcard": {
+                  "matchingOption": 1
+                }
+              }
+            ],
+            "metadata": "bi_timeline_hourly.has_quarantined_batch"
+          }
+        }
+      ]
+    },
     "visualContainerObjects": {
       "background": [
         {
@@ -157,7 +214,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -193,7 +250,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Metric evidence: baseline vs incident (observations)'"
+                  "Value": "'Hours with maintenance: recipe and batches in use'"
                 }
               }
             },
@@ -202,7 +259,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#BE185D'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }
@@ -230,15 +287,15 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "7260c71b5132538c838d",
+        "name": "be3fd7d96b5d5b4a9e29",
         "field": {
           "Column": {
             "Expression": {
               "SourceRef": {
-                "Entity": "bi_incident_evidence"
+                "Entity": "bi_timeline_hourly"
               }
             },
-            "Property": "row_type"
+            "Property": "has_maintenance"
           }
         },
         "type": "Categorical",
@@ -247,7 +304,7 @@
           "From": [
             {
               "Name": "a",
-              "Entity": "bi_incident_evidence",
+              "Entity": "bi_timeline_hourly",
               "Type": 0
             }
           ],
@@ -263,7 +320,7 @@
                             "Source": "a"
                           }
                         },
-                        "Property": "row_type"
+                        "Property": "has_maintenance"
                       }
                     }
                   ],
@@ -271,7 +328,7 @@
                     [
                       {
                         "Literal": {
-                          "Value": "'metric'"
+                          "Value": "true"
                         }
                       }
                     ]

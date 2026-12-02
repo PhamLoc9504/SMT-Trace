@@ -492,19 +492,19 @@ Mẹo chung:
 
 ## 6. Hoàn thiện và lưu
 
-1. **Màu nhất quán** ở mọi trang: `SMT-02` xanh dương `#2563EB`, `SMT-03` cam `#F97316`. Đỏ `#EF4444` và hổ phách `#F59E0B` **chỉ** dành cho tín hiệu / cảnh báo. Mỗi chỗ dùng màu để phân biệt đều kèm hình (marker) hoặc nhãn.
+1. **Màu nhất quán** ở mọi trang: `SMT-02` xanh dương `#2563EB`, `SMT-03` cam `#EA580C`. Đỏ `#DC2626` và hổ phách `#D97706` **chỉ** dành cho tín hiệu / cảnh báo. Mỗi chỗ dùng màu để phân biệt đều kèm hình (marker) hoặc nhãn.
 
    | Ý nghĩa | Màu |
    |---|---|
-   | Nền trang / thẻ visual / viền | `#EEF2FF` / `#FFFFFF` / `#C7D2FE` |
-   | Dải tiêu đề theo trang (SPC / Root cause / Capability / Evidence) | `#6D28D9` / `#0E7490` / `#047857` / `#BE185D` |
-   | Thẻ KPI (lần lượt) | `#7C3AED`, `#0EA5E9`, `#10B981`, `#EC4899`, chữ trắng |
-   | Rule 1 / Rule 2-4 | `#EF4444` / `#F59E0B` |
+   | Nền trang / thẻ visual / viền | `#EEF1F5` / `#FFFFFF` / `#E2E8F0` |
+   | Tiêu đề / chữ phụ | `#0F172A` / `#475569` |
+   | Thẻ KPI | nền trắng, số `#0F172A`; riêng `Rule 1 count` và `Windows below 1.00` số đỏ, `Signal %` số hổ phách |
+   | Rule 1 / Rule 2-4 | `#DC2626` / `#D97706` |
    | In control / No limits | `#64748B` / `#94A3B8` |
    | Data quality: clean / issue / info | xanh ngọc `#0D9488` (nền `#CCFBF1`) / đỏ (nền `#FEE2E2`) / xám (nền `#F1F5F9`) |
    | Cpk: `< 1.00` / `< 1.33` / `>= 1.33` | nền `#FEE2E2` / `#FEF3C7` / `#CCFBF1` |
 
-   Cấu trúc mỗi trang (canvas 16:9, 1280x720, lề 16 px): dải tiêu đề (tên trang và ghi chú ngắn) ở trên cùng, rồi hàng bộ lọc, hàng thẻ KPI, rồi biểu đồ và bảng theo thứ tự đọc. Mọi visual là thẻ trắng có viền mảnh. Tệp `smt-trace.pbip` đã áp dụng sẵn kiểu này. Giới hạn spec và mốc 1.00 / 1.33 chỉ mang tính minh họa, không phải giá trị IPC-7530. Báo cáo chỉ mô tả quan sát, không kết luận nguyên nhân; bản tường thuật có kiểm chứng nằm ở Streamlit `dev-ui`.
+   Cấu trúc mỗi trang (canvas 16:9, 1280x720, lưới 16 px): thẻ tiêu đề trắng (tên trang và ghi chú ngắn, y 12-68), hàng bộ lọc (y 80-136), hàng thẻ KPI (y 148-220), rồi biểu đồ và bảng theo thứ tự đọc (từ y 236). Mọi visual là thẻ trắng có viền mảnh, không chồng nhau. Tệp `smt-trace.pbip` đã áp dụng sẵn kiểu này. Giới hạn spec và mốc 1.00 / 1.33 chỉ mang tính minh họa, không phải giá trị IPC-7530. Báo cáo chỉ mô tả quan sát, không kết luận nguyên nhân; bản tường thuật có kiểm chứng nằm ở Streamlit `dev-ui`.
 2. **Tiêu đề**: mỗi biểu đồ có tiêu đề nói rõ đơn vị (Format visual > General > Title).
 3. **Căn chỉnh**: dùng `View > Show gridlines` và `Format > Align` để các biểu đồ ngay hàng.
 4. **Đặt tên** trang đúng như mục 5.
@@ -517,10 +517,11 @@ Tệp được sinh bằng text và chưa được thử trên Desktop, nên ki�
 
 1. Trang 1: slicer **Metric** đang chọn một giá trị (mặc định Peak temperature). Slicer **Line** để trống thì cả hai biểu đồ hiện.
 2. Trang 1: đường `ucl`/`lcl` nét đứt, `lsl`/`usl` nét chấm. Nếu chưa đúng, đặt trong Format visual > Lines.
-3. Trang 1: điểm tín hiệu có hình khác nhau (Rule 1 hình X, Rule 2-4 hình thoi) trong Format visual > Markers.
-4. Trang 3: hai đường tham chiếu 1.00 và 1.33 có nhãn "illustrative". Nếu thiếu, thêm bằng Analytics > Constant line.
-5. Các ô tô màu có điều kiện (bảng lô, ma trận Cpk, `onset_timing`, `status`) hiện đúng. Nếu không, đặt lại theo mục 5.
-6. Sau khi chỉnh, `File > Save` để Desktop ghi lại tệp theo đúng định dạng của nó.
+3. Trang 1: điểm tín hiệu có hình khác nhau (Rule 1 hình X, Rule 2-4 hình thoi) trong Format visual > Markers. Scatter dùng `board_code` ở **Values/Details**, còn trục X và Y phải là **Average** (`sim_hour`, `value`); để cột thô ở X/Y sẽ gây lỗi `DataViewMappingError_ScatterGroupingValues`.
+4. Trang 4: slicer **Incident** chọn **một** incident, vì ma trận metric gộp các dòng (First / Average).
+5. Trang 3: hai đường tham chiếu 1.00 và 1.33 có nhãn "illustrative". Nếu thiếu, thêm bằng Analytics > Constant line.
+6. Các ô tô màu có điều kiện (bảng lô, `has_quarantined_batch`, ma trận Cpk, `onset_timing`, `status`) hiện đúng. Nếu không, đặt lại theo mục 5.
+7. Sau khi chỉnh, `File > Save` để Desktop ghi lại tệp theo đúng định dạng của nó.
 
 ---
 

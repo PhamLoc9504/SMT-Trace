@@ -18,10 +18,10 @@
               {
                 "textRuns": [
                   {
-                    "value": "System-level data quality (all sources, not filtered by line or incident)",
+                    "value": "System-level data quality: all sources, not filtered by line or incident",
                     "textStyle": {
                       "fontSize": "11pt",
-                      "color": "#1E1B4B",
+                      "color": "#0F172A",
                       "fontWeight": "bold"
                     }
                   }

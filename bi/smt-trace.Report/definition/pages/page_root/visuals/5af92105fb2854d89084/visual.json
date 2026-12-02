@@ -5,11 +5,11 @@
     "x": 16,
     "y": 556,
     "z": 9,
-    "height": 144,
-    "width": 744
+    "height": 148,
+    "width": 600
   },
   "visual": {
-    "visualType": "clusteredColumnChart",
+    "visualType": "lineChart",
     "query": {
       "queryState": {
         "Category": {
@@ -122,7 +122,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#F97316'"
+                      "Value": "'#EA580C'"
                     }
                   }
                 }
@@ -205,7 +205,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -241,7 +241,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Peak-temperature SPC signals by hour (%)'"
+                  "Value": "'Peak-temperature SPC signal % by hour'"
                 }
               }
             },
@@ -250,7 +250,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#0E7490'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

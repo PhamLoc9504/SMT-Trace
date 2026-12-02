@@ -87,6 +87,23 @@
               "queryRef": "Avg(bi_spc_series.mr_ucl)"
             }
           ]
+        },
+        "Series": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_spc_series"
+                    }
+                  },
+                  "Property": "line_code"
+                }
+              },
+              "queryRef": "bi_spc_series.line_code"
+            }
+          ]
         }
       }
     },
@@ -108,7 +125,30 @@
             }
           },
           "selector": {
-            "metadata": "Avg(bi_spc_series.moving_range)"
+            "data": [
+              {
+                "scopeId": {
+                  "Comparison": {
+                    "ComparisonKind": 0,
+                    "Left": {
+                      "Column": {
+                        "Expression": {
+                          "SourceRef": {
+                            "Entity": "bi_spc_series"
+                          }
+                        },
+                        "Property": "line_code"
+                      }
+                    },
+                    "Right": {
+                      "Literal": {
+                        "Value": "'SMT-02'"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
           }
         },
         {
@@ -118,7 +158,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#64748B'"
+                      "Value": "'#EA580C'"
                     }
                   }
                 }
@@ -126,25 +166,30 @@
             }
           },
           "selector": {
-            "metadata": "Avg(bi_spc_series.mr_bar)"
-          }
-        },
-        {
-          "properties": {
-            "fill": {
-              "solid": {
-                "color": {
-                  "expr": {
-                    "Literal": {
-                      "Value": "'#64748B'"
+            "data": [
+              {
+                "scopeId": {
+                  "Comparison": {
+                    "ComparisonKind": 0,
+                    "Left": {
+                      "Column": {
+                        "Expression": {
+                          "SourceRef": {
+                            "Entity": "bi_spc_series"
+                          }
+                        },
+                        "Property": "line_code"
+                      }
+                    },
+                    "Right": {
+                      "Literal": {
+                        "Value": "'SMT-03'"
+                      }
                     }
                   }
                 }
               }
-            }
-          },
-          "selector": {
-            "metadata": "Avg(bi_spc_series.mr_ucl)"
+            ]
           }
         }
       ],
@@ -226,7 +271,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -262,7 +307,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Moving range (MR chart): MR, mean MR, upper limit'"
+                  "Value": "'Moving range chart (MR, mean MR, MR upper limit)'"
                 }
               }
             },
@@ -271,7 +316,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#6D28D9'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }

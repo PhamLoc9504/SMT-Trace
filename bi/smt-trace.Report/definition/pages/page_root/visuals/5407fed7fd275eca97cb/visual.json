@@ -5,11 +5,11 @@
     "x": 16,
     "y": 236,
     "z": 7,
-    "height": 144,
-    "width": 744
+    "height": 148,
+    "width": 600
   },
   "visual": {
-    "visualType": "areaChart",
+    "visualType": "lineChart",
     "query": {
       "queryState": {
         "Category": {
@@ -117,7 +117,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#F97316'"
+                      "Value": "'#EA580C'"
                     }
                   }
                 }
@@ -200,7 +200,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#C7D2FE'"
+                      "Value": "'#E2E8F0'"
                     }
                   }
                 }
@@ -236,7 +236,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Defect % by hour (QC)'"
+                  "Value": "'Defect % by hour (QC, per line)'"
                 }
               }
             },
@@ -245,7 +245,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#0E7490'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }
