@@ -31,6 +31,12 @@ SAMPLE_NOISE_C = 0.3
 ZONE_NOISE_C = 0.6
 FAN_NOISE_RPM = 12.0
 
+# A worn blower moves less air: weaker convection lowers the board peak and makes it vary more,
+# and the fan speed itself wobbles. `fan_loss` is the lost fraction of nominal speed.
+FAN_PEAK_LOSS_C = 40.0  # peak lost per unit of fan loss (20 % loss -> 8 C)
+FAN_PEAK_SIGMA_GAIN = 5.0  # peak sigma = PEAK_SIGMA_C * (1 + gain * loss)
+FAN_NOISE_GAIN = 10.0  # fan noise = FAN_NOISE_RPM * (1 + gain * loss)
+
 
 @dataclass(frozen=True)
 class Sample:
@@ -61,12 +67,18 @@ def board_profile(
     peak_setpoint_c: float,
     soak_setpoint_c: float,
     conveyor_speed_cm_min: float,
+    fan_loss: float = 0.0,
 ) -> list[Sample]:
+    """Same random draws in the same order for any `fan_loss`; with 0 the values are exactly
+    those of a healthy oven."""
     preheat_rate = PREHEAT_RATE_C_PER_S * (1 + rng.gauss(0, RATE_JITTER))
     soak_s = SOAK_DURATION_S * (1 + rng.gauss(0, RATE_JITTER))
     reflow_rate = REFLOW_RATE_C_PER_S * (1 + rng.gauss(0, RATE_JITTER))
     cool_rate = COOL_RATE_C_PER_S * (1 + rng.gauss(0, RATE_JITTER))
-    peak = peak_setpoint_c + rng.gauss(0, PEAK_SIGMA_C)
+    peak_sigma = PEAK_SIGMA_C * (1 + FAN_PEAK_SIGMA_GAIN * fan_loss)
+    peak = peak_setpoint_c + rng.gauss(0, peak_sigma) - FAN_PEAK_LOSS_C * fan_loss
+    fan_mean = FAN_RPM_NOMINAL * (1 - fan_loss)
+    fan_sigma = FAN_NOISE_RPM * (1 + FAN_NOISE_GAIN * fan_loss)
 
     t_soak = (SOAK_START_C - AMBIENT_C) / preheat_rate
     t_reflow = t_soak + soak_s
@@ -99,7 +111,7 @@ def board_profile(
                 zone_no=zone_no,
                 zone_setpoint_c=round(setpoint, 2),
                 zone_actual_c=round(setpoint + rng.gauss(0, ZONE_NOISE_C), 2),
-                fan_rpm=round(FAN_RPM_NOMINAL + rng.gauss(0, FAN_NOISE_RPM)),
+                fan_rpm=round(fan_mean + rng.gauss(0, fan_sigma)),
             )
         )
     return samples

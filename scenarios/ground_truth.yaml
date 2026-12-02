@@ -11,14 +11,14 @@ injected_faults:
     null_fan_rpm: 2396
     null_void_pct: 12           # QC inspections
     null_supplier: 0            # material batches (5 in smoke)
-    late_qc: 0                  # Phase 2 Step 2
+    late_qc: 69                 # QC inspections inserted 2-12 simulated hours late
   full:
     duplicate_telemetry: 23913
     null_board_temp_c: 12075
     null_fan_rpm: 11841
     null_void_pct: 66
     null_supplier: 0
-    late_qc: 0
+    late_qc: 348
 
 scenarios:
   - id: S1
@@ -32,3 +32,28 @@ scenarios:
     distractor: A new solder paste batch starts on both lines 15 minutes before the window
     distractor_category: material
     affected_metrics: [peak_temp_c, tal_s, defect_rate]
+  - id: S2
+    affected_lines: [SMT-02, SMT-03]
+    control_lines: []
+    windows:
+      full: {start_h: 54, end_h: 62}
+    true_cause: >
+      Solder paste batch with a latent defect (more voiding, solder balls) used on both lines
+      from h54; QA quarantines it at h62 and both lines switch to a fresh batch
+    true_cause_category: material
+    distractor: Routine preventive maintenance on SMT-02 at h57, during the window
+    distractor_category: maintenance
+    affected_metrics: [void_pct, defect_rate]
+  - id: S3
+    affected_lines: [SMT-02]
+    control_lines: [SMT-03]
+    windows:
+      full: {start_h: 78, end_h: 110}
+    true_cause: >
+      SMT-02 oven blower wears from h78: fan speed falls gradually (about 20 % by h110), so the
+      board peak drifts down and spreads and cold-joint defects rise late; the alarm at h100 is
+      only reset, and the corrective repair at h110 restores the fan
+    true_cause_category: equipment
+    distractor: A routine paste batch rollover on SMT-02 at h88, inside the window
+    distractor_category: material
+    affected_metrics: [fan_rpm, peak_temp_c, tal_s, defect_rate]

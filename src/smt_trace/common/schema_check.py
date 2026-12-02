@@ -7,7 +7,7 @@ from smt_trace.common.uow import UnitOfWork
 
 logger = logging.getLogger(__name__)
 
-PROJECT_SCHEMAS = ("public", "bronze", "silver", "gold")
+PROJECT_SCHEMAS = ("public", "bronze", "silver", "gold", "audit")
 
 _FK_QUERY = """
 select conrelid::regclass::text, conname

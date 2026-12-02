@@ -1,5 +1,46 @@
 version: 2
 
+sources:
+  - name: audit
+    schema: audit
+    description: >
+      Pipeline audit tables written by dbt hooks (macros/dbt_test_audit.sql), not by models. The
+      on-run-start hook creates them, so they exist before any model reads them.
+    tables:
+      - name: dbt_test_run
+        description: >
+          One row per `dbt build` or `dbt test` run, written by the on-run-end hook from dbt's
+          results: the Airflow DAG run, runs by hand and CI alike. Wall-clock times only.
+        columns:
+          - name: invocation_id
+            description: dbt's id of the run (primary key).
+          - name: dag_run_id
+            description: Airflow DAG run id (`AIRFLOW_CTX_DAG_RUN_ID`); null for a run outside Airflow.
+          - name: command
+            description: "`build` or `test`."
+          - name: started_at
+            description: When the dbt run started (wall clock, `run_started_at`).
+          - name: finished_at
+            description: When the on-run-end hook recorded the row (wall clock).
+          - name: status
+            description: "`fail` if a test failed or errored or any other node errored; `warn` if a test warned; else `pass`."
+          - name: tests_total
+            description: Data and unit tests that were selected.
+          - name: tests_pass
+            description: Tests that passed.
+          - name: tests_warn
+            description: Tests that warned.
+          - name: tests_fail
+            description: Tests that failed.
+          - name: tests_error
+            description: Tests that could not run (error).
+          - name: tests_skipped
+            description: Tests skipped because something upstream failed.
+          - name: nodes_error
+            description: Models, seeds and other non-test nodes that errored.
+          - name: failed_tests
+            description: 'Every test that did not pass, as "<status>: <name> (<failing rows>)".'
+
 models:
   - name: dim_recipe
     description: >
@@ -106,7 +147,10 @@ models:
     description: >
       One row per current board: thermal metrics plus the recipe and batch versions valid at the
       board's reflow time. Left joins on purpose, so a missing or doubled match fails the key
-      tests.
+      tests. Incremental (delete+insert on board_id): each run recomputes the boards touched by
+      Silver rows loaded after the watermark max(_loaded_at), that is a new MES row, new
+      telemetry, or a recipe or batch change at or before the board's reflow. Soft-deleted boards
+      are removed by a post-hook. A full refresh gives the same rows.
     columns:
       - name: board_id
         description: "{{ doc('col_board_id') }}"
@@ -179,18 +223,25 @@ models:
         description: "{{ doc('col_soak_time_s') }}"
       - name: ramp_rate_c_per_s
         description: "{{ doc('col_ramp_rate_c_per_s') }}"
+      - name: mean_fan_rpm
+        description: "{{ doc('col_mean_fan_rpm') }}"
       - name: is_reliable
         description: >
           False when the board has no telemetry or more than 5 % of its temperature samples are
           missing (proposed threshold). Unreliable boards are excluded from SPC.
         data_tests: [not_null]
       - name: _loaded_at
-        description: "{{ doc('col_loaded_at') }}"
+        description: >
+          Latest Bronze load time of the board's MES row or telemetry (wall clock). Its maximum is
+          the incremental watermark.
 
   - name: fct_qc_inspection
     description: >
-      One row per current QC inspection, with the board's line and product and the lateness in
-      simulated minutes.
+      One row per current QC inspection, with the board's line and product, the lateness in
+      simulated minutes and a late flag. Incremental (delete+insert on inspection_id): each run
+      recomputes the inspections whose own row or whose board's MES row was loaded after the
+      watermark max(_loaded_at), so a late record is picked up whatever its delay. Soft-deleted
+      inspections are removed by a post-hook. A full refresh gives the same rows.
     columns:
       - name: inspection_id
         description: UUID of the QC inspection.
@@ -229,8 +280,141 @@ models:
       - name: lateness_min
         description: "`received_at_utc - inspected_at_utc`, in simulated minutes (2 decimals)."
         data_tests: [not_null]
+      - name: is_late
+        description: >
+          True when `lateness_min` exceeds `var('late_qc_threshold_min')` (60, proposed). On-time
+          records arrive 1 simulated minute after the inspection.
+        data_tests: [not_null]
       - name: _loaded_at
-        description: "{{ doc('col_loaded_at') }}"
+        description: >
+          Latest Bronze load time of the inspection or of its board's MES row (wall clock). Its
+          maximum is the incremental watermark.
+
+  - name: mart_data_quality
+    description: >
+      Data quality per source and check, from Bronze, Silver and Gold only (never ground truth).
+      `duplicate_rows` and `freshness` for each of the 6 sources; nulls in board_temp_c, fan_rpm,
+      void_pct and supplier; unreliable boards; late QC records; QC completeness. observed_n /
+      total_n is the share with the issue, except `completeness` (boards inspected of boards
+      reflowed) and `freshness` (no count). Rebuilt in full each run.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [source, check_name]
+    columns:
+      - name: source
+        description: Lake source (Bronze table) the check is about.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [telemetry, mes_production, qc_inspection, recipe, erp_material_batch, maintenance_log]
+      - name: check_name
+        description: The check (see the model description).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [duplicate_rows, freshness, null_board_temp_c, null_fan_rpm, unreliable_boards, null_void_pct, late_records, completeness, null_supplier]
+      - name: check_description
+        description: What the check counts, in words, for the dashboard.
+        data_tests: [not_null]
+      - name: observed_n
+        description: Rows with the issue (boards inspected for `completeness`); null for `freshness`.
+      - name: total_n
+        description: Rows checked (Bronze rows for `duplicate_rows` and `freshness`).
+        data_tests: [not_null]
+      - name: pct
+        description: "`100 * observed_n / total_n`, 2 decimals; null when there is nothing to check."
+      - name: last_business_utc
+        description: "`freshness` only: newest business time of the source in Silver (simulated, UTC)."
+      - name: last_loaded_at
+        description: "`freshness` only: newest Bronze load of the source (wall clock)."
+
+  - name: mart_dbt_test_run
+    description: >
+      One row per recorded `dbt build` / `dbt test` run (view over audit.dbt_test_run), so the
+      dashboard and the report can warn about unvalidated data. The current run's row appears
+      once it has ended.
+    columns:
+      - name: invocation_id
+        description: dbt's id of the run.
+        data_tests: [unique, not_null]
+      - name: dag_run_id
+        description: Airflow DAG run id; null for a run outside Airflow.
+      - name: command
+        description: "`build` or `test`."
+      - name: started_at
+        description: When the dbt run started (wall clock).
+      - name: finished_at
+        description: When the run was recorded (wall clock).
+      - name: elapsed_s
+        description: "`finished_at - started_at`, in seconds."
+      - name: status
+        description: "`pass`, `warn` or `fail` (see audit.dbt_test_run)."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [pass, warn, fail]
+      - name: tests_total
+        description: Data and unit tests that were selected.
+      - name: tests_pass
+        description: Tests that passed.
+      - name: tests_warn
+        description: Tests that warned.
+      - name: tests_fail
+        description: Tests that failed.
+      - name: tests_error
+        description: Tests that could not run.
+      - name: tests_skipped
+        description: Tests skipped because something upstream failed.
+      - name: nodes_error
+        description: Non-test nodes that errored.
+      - name: failed_tests
+        description: 'Every test that did not pass, as "<status>: <name> (<failing rows>)".'
+
+  - name: mart_qc_completeness
+    description: >
+      QC completeness per line, product and simulated reflow hour (UTC): boards reflowed, boards
+      with at least one current QC inspection, and completeness_pct = 100 * boards_inspected /
+      boards_reflowed. Only hours with boards appear. For a longer window, sum the counts and
+      divide; never average the percentages. Values below 100 % are expected for the newest 15
+      simulated minutes (QC follows reflow) and while late records are still missing. Rebuilt in
+      full each run.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [line_code, product_code, reflow_hour_utc]
+    columns:
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+        data_tests: [not_null]
+      - name: reflow_hour_utc
+        description: Simulated hour (UTC) in which the boards started reflow.
+        data_tests: [not_null]
+      - name: boards_reflowed
+        description: Current boards of the line and product that started reflow in the hour.
+        data_tests: [not_null]
+      - name: boards_inspected
+        description: Of those boards, how many have at least one current QC inspection.
+        data_tests: [not_null]
+      - name: boards_inspected_late
+        description: Of the inspected boards, how many have a late QC record (`is_late`).
+        data_tests: [not_null]
+      - name: boards_failed
+        description: Of the inspected boards, how many have a FAIL result.
+        data_tests: [not_null]
+      - name: completeness_pct
+        description: "`100 * boards_inspected / boards_reflowed`, 2 decimals, from 0 to 100."
+        data_tests: [not_null]
 
   - name: spc_limits
     description: >
@@ -457,7 +641,717 @@ models:
       - name: cpk
         description: "{{ doc('col_cpk') }}"
 
+  - name: mart_incident
+    description: >
+      Incidents detected from Gold data only, one row per line and incident. Process trigger: on
+      one line and metric, a window of `incident_signal_window_min` (30) simulated minutes that
+      holds at least `incident_rule_1_min` (3) rule-1 points or `incident_trend_min` (8) points
+      with rule 2 or 3 (`spc_points`). Quality trigger: QC fail rate per line in
+      `incident_qc_bin_h` (2) hour reflow bins of at least `incident_qc_bin_min_n` (20) boards,
+      above the p-chart limit `p0 + 3 sqrt(p0 (1 - p0) / n)` in `incident_qc_bins_in_row` (2)
+      bins in a row, with `p0` the baseline fail rate pooled per product. Signals of one line
+      merge until a gap longer than `incident_close_gap_min` (120). All thresholds are proposed
+      and tuned on smoke and full. Rebuilt in full each run; the id is a function of Gold facts.
+    columns:
+      - name: incident_id
+        description: "`INC-<line_code>-<yyyymmddHHMM of window_start_utc, UTC>`."
+        data_tests: [unique, not_null]
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+        data_tests: [not_null]
+      - name: window_start_utc
+        description: Start of the earliest merged signal (first flagged point or first flagged QC bin), simulated UTC.
+        data_tests: [not_null]
+      - name: window_end_utc
+        description: End of the latest merged signal (last flagged point or end of the last flagged QC bin), simulated UTC.
+        data_tests: [not_null]
+      - name: triggers
+        description: "`process` (SPC rules), `quality` (QC p-chart) or `both`."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [process, quality, both]
+      - name: signal_metrics
+        description: Comma-separated, sorted list of the metrics that signalled (`defect_rate` for the quality trigger).
+        data_tests: [not_null]
+      - name: process_signal_n
+        description: SPC points (per metric) that closed a window meeting the process trigger.
+        data_tests: [not_null]
+      - name: quality_bins_n
+        description: Flagged QC bins in runs that met the quality trigger.
+        data_tests: [not_null]
+      - name: status
+        description: >
+          `closed` when the line's newest board is at least `incident_close_gap_min` after the
+          window end (the signal could have continued but did not), else `open`.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [open, closed]
+      - name: _computed_at
+        description: Wall-clock time the table was built.
+
+  - name: mart_incident_evidence
+    description: >
+      Evidence per incident in long format, one row per incident, line of the incident's
+      product and item, so every affected line sits next to the control lines. Metric rows
+      compare the baseline window (`spc_baseline`) with the incident window [start, end):
+      process (mean and `<metric>_signal_pct` of the 4 SPC metrics), equipment (`mean_fan_rpm`)
+      and quality (`defect_rate_pct`, `mean_void_pct`, `top_defect_code`), QC by the board's
+      reflow time. Factor rows list recipe versions, batches and maintenance that start on the
+      line from `incident_factor_lookback_min` (240) before the start until the end, with the
+      minutes from the onset. Observations, not verdicts; codes, never UUIDs. The AI report may
+      cite only these rows.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [incident_id, category, metric_name, line_code]
+    columns:
+      - name: evidence_id
+        description: "Stable id: `<incident_id>:<category>:<metric_name>:<line_code>`."
+        data_tests: [unique, not_null]
+      - name: incident_id
+        description: Incident the row belongs to (`mart_incident`).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('mart_incident')
+                field: incident_id
+      - name: line_code
+        description: Line the row describes (the incident line or another line of the product).
+        data_tests: [not_null]
+      - name: scope
+        description: "`affected` when the line has an incident of its own overlapping this window, else `control`."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [affected, control]
+      - name: category
+        description: "`process`, `equipment`, `quality` (metric rows) or `recipe`, `material`, `maintenance` (factor rows)."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [process, equipment, quality, recipe, material, maintenance]
+      - name: metric_name
+        description: >
+          Metric rows: the metric (`peak_temp_c`, `peak_temp_c_signal_pct`, `mean_fan_rpm`,
+          `defect_rate_pct`, ...). Factor rows: `v<version>`, the batch code or the maintenance
+          code.
+        data_tests: [not_null]
+      - name: unit
+        description: Unit of the values (`C`, `s`, `C/s`, `%`, `rpm`, `% of fails`; `min` for factor rows).
+      - name: baseline_value
+        description: Value in the baseline window, 2 decimals; null for factor rows.
+      - name: incident_value
+        description: Value in the incident window, 2 decimals. Factor rows, minutes from the incident start to the factor's start on the line (negative = before the onset).
+      - name: delta
+        description: "`incident_value - baseline_value`, 2 decimals; null for factor rows."
+      - name: baseline_text
+        description: Previous recipe version and setpoint, previous batch of the line, or the baseline top defect code.
+      - name: incident_text
+        description: New recipe version and setpoint, the batch's current status, `event_type · description`, or the incident top defect code.
+      - name: baseline_n
+        description: Points, boards or inspections behind `baseline_value` (fails for `top_defect_code`).
+      - name: incident_n
+        description: Points, boards or inspections behind `incident_value` (fails for `top_defect_code`).
+      - name: baseline_start_utc
+        description: "{{ doc('col_baseline_start_utc') }}"
+        data_tests: [not_null]
+      - name: baseline_end_utc
+        description: "{{ doc('col_baseline_end_utc') }}"
+        data_tests: [not_null]
+      - name: window_start_utc
+        description: Incident window start (`mart_incident`).
+        data_tests: [not_null]
+      - name: window_end_utc
+        description: Incident window end (`mart_incident`).
+        data_tests: [not_null]
+      - name: completeness_pct
+        description: >
+          QC coverage of the line in the window's reflow hours: 100 * sum(boards_inspected) /
+          sum(boards_reflowed) from `mart_qc_completeness`, 2 decimals.
+      - name: _computed_at
+        description: Wall-clock time the table was built.
+
+  # --- Power BI tables (gold.bi_*): flat, labelled, timestamps without time zone in UTC --------
+  - name: bi_spc_series
+    description: >
+      Power BI. One I-MR point per reliable board and metric (`spc_points`), flat: the frozen
+      CL/UCL/LCL, the MR chart limit, the illustrative spec limits, the rule flags and one signal
+      label and severity per point, plus line name, recipe label and batch. Timestamps are
+      `timestamp without time zone` holding UTC. Rebuilt in full each run (table, so it is never
+      missing while dbt runs).
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [board_code, metric_name]
+    columns:
+      - name: board_code
+        description: "{{ doc('col_board_code') }}"
+        data_tests: [not_null]
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: line_name
+        description: Line name from the `dim_line` seed.
+        data_tests: [not_null]
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: reflow_start_utc
+        description: Board reflow start, simulated UTC, as a timestamp without time zone.
+        data_tests: [not_null]
+      - name: reflow_hour_utc
+        description: "`reflow_start_utc` truncated to the hour (simulated UTC), for hourly axes."
+      - name: sim_hour
+        description: Simulated hours since the line's baseline start (`spc_baseline`), 2 decimals; an "h30"-style axis.
+      - name: recipe_version
+        description: Recipe version valid at reflow.
+      - name: recipe_label
+        description: "Recipe version and peak setpoint, for example `v2 · 252 °C`."
+      - name: batch_code
+        description: Paste batch used by the board.
+      - name: metric_name
+        description: "{{ doc('col_metric_name') }}"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [peak_temp_c, tal_s, soak_time_s, ramp_rate_c_per_s]
+      - name: metric_label
+        description: Readable metric name with its unit, for titles and slicers.
+        data_tests: [not_null]
+      - name: unit
+        description: Unit of the metric (`C`, `s`, `C/s`).
+      - name: value
+        description: The board's value of the metric.
+        data_tests: [not_null]
+      - name: moving_range
+        description: Absolute difference to the previous point of the same line and metric (MR chart).
+      - name: center
+        description: "{{ doc('col_center') }}"
+      - name: ucl
+        description: "{{ doc('col_ucl') }}"
+      - name: lcl
+        description: "{{ doc('col_lcl') }}"
+      - name: mr_bar
+        description: Mean baseline moving range (`spc_limits`), the MR chart center line.
+      - name: mr_ucl
+        description: "MR chart upper limit, `3.267 * mr_bar`."
+      - name: lsl
+        description: Illustrative lower spec limit (`spec_limits`); null for ramp rate.
+      - name: usl
+        description: Illustrative upper spec limit (`spec_limits`).
+      - name: z
+        description: "`(value - center) / sigma`; null without limits."
+      - name: rule_1
+        description: Western Electric rule 1 (false when no limits exist yet).
+        data_tests: [not_null]
+      - name: rule_2
+        description: Rule 2, 2 of 3 points beyond 2 sigma on one side (false without limits).
+        data_tests: [not_null]
+      - name: rule_3
+        description: Rule 3, 4 of 5 points beyond 1 sigma on one side (false without limits).
+        data_tests: [not_null]
+      - name: rule_4
+        description: Rule 4, 8 points on one side of center (false without limits).
+        data_tests: [not_null]
+      - name: is_signal
+        description: Any of rules 1-4 (false without limits).
+        data_tests: [not_null]
+      - name: signal_rule
+        description: "`Rule 1`, `Rule 2-4`, `In control`, or `No limits` (not frozen yet): one label per point for colouring."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Rule 1, Rule 2-4, In control, No limits]
+      - name: signal_severity
+        description: 2 for rule 1, 1 for rules 2-4, 0 otherwise; for conditional formatting.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2]
+                quote: false
+
+  - name: bi_timeline_hourly
+    description: >
+      Power BI. The root-cause timeline per line and simulated reflow hour (UTC): boards, QC
+      results and completeness (`mart_qc_completeness`), oven fan speed, the recipe and batches in
+      use, peak-temperature SPC signals, and maintenance starting in the hour. Rebuilt in full
+      each run.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [line_code, reflow_hour_utc]
+    columns:
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: line_name
+        description: Line name from the `dim_line` seed.
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: reflow_hour_utc
+        description: Simulated reflow hour (UTC), as a timestamp without time zone.
+        data_tests: [not_null]
+      - name: sim_hour
+        description: Simulated hours since the line's baseline start at the start of the hour.
+      - name: boards
+        description: Boards of the line that started reflow in the hour.
+        data_tests: [not_null]
+      - name: boards_inspected
+        description: Of those, boards with a QC result.
+        data_tests: [not_null]
+      - name: boards_failed
+        description: Of those, boards with a FAIL result.
+        data_tests: [not_null]
+      - name: defect_pct
+        description: "`100 * boards_failed / boards_inspected`, 2 decimals; null when none is inspected."
+      - name: completeness_pct
+        description: "QC completeness of the hour, `100 * boards_inspected / boards_reflowed` (`mart_qc_completeness`). Sum the counts for longer windows."
+      - name: mean_fan_rpm
+        description: Mean of the boards' mean oven fan speed in the hour (rpm, 1 decimal).
+      - name: min_fan_rpm
+        description: Lowest board mean fan speed in the hour (rpm).
+      - name: recipe_version
+        description: Highest recipe version used in the hour.
+      - name: recipe_labels
+        description: "Recipe versions and setpoints used in the hour, for example `v2 · 252 °C`."
+      - name: batch_codes
+        description: Paste batches used in the hour, comma-separated.
+      - name: has_quarantined_batch
+        description: True when a batch used in the hour is currently QUARANTINED in ERP.
+        data_tests: [not_null]
+      - name: peak_rule_1_n
+        description: Peak-temperature points flagging rule 1 in the hour.
+        data_tests: [not_null]
+      - name: peak_signal_pct
+        description: Share of peak-temperature points with any rule in the hour (%); null without SPC points.
+      - name: maintenance_codes
+        description: Maintenance entries of the line starting in the hour, comma-separated.
+      - name: maintenance_types
+        description: Their event types (`PREVENTIVE`, `INSPECTION`, `CORRECTIVE`), in the same order.
+      - name: has_maintenance
+        description: True when a maintenance entry starts in the hour.
+        data_tests: [not_null]
+
+  - name: bi_batch_qc_summary
+    description: >
+      Power BI. QC per line and paste batch: boards, defect rate, paste defects (solder balls,
+      excess voiding), mean void %, first and last use, how many lines used the batch and its
+      current ERP status. Compare one batch across lines (material evidence). Rebuilt each run.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [line_code, batch_code]
+    columns:
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: line_name
+        description: Line name from the `dim_line` seed.
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: batch_code
+        description: "{{ doc('col_batch_code') }}"
+        data_tests: [not_null]
+      - name: material_type
+        description: "{{ doc('col_material_type') }}"
+      - name: supplier
+        description: "{{ doc('col_supplier') }}"
+      - name: boards
+        description: Boards of the line built with the batch.
+        data_tests: [not_null]
+      - name: boards_inspected
+        description: Of those, inspections received.
+        data_tests: [not_null]
+      - name: fails
+        description: Inspections with a FAIL result.
+        data_tests: [not_null]
+      - name: defect_pct
+        description: "`100 * fails / boards_inspected`, 2 decimals."
+      - name: paste_defects
+        description: Fails coded `SOLDER_BALL` or `EXCESS_VOIDING` (paste-related).
+        data_tests: [not_null]
+      - name: mean_void_pct
+        description: Mean void % of the inspections, 2 decimals (nulls ignored).
+      - name: first_reflow_utc
+        description: First board of the line with the batch (simulated UTC, no time zone).
+      - name: last_reflow_utc
+        description: Last board of the line with the batch (simulated UTC, no time zone).
+      - name: first_sim_hour
+        description: "`first_reflow_utc` as simulated hours since the baseline start."
+      - name: last_sim_hour
+        description: "`last_reflow_utc` as simulated hours since the baseline start."
+      - name: lines_using_batch
+        description: Number of lines that used the batch.
+        data_tests: [not_null]
+      - name: is_shared
+        description: True when more than one line used the batch.
+        data_tests: [not_null]
+      - name: current_status
+        description: Current ERP status of the batch (`dim_material_batch`).
+      - name: is_quarantined
+        description: True when the current status is QUARANTINED.
+        data_tests: [not_null]
+
+  - name: bi_capability_windows
+    description: >
+      Power BI. Cp/Cpk per line, metric and recipe window (`mart_capability`) with readable
+      window and recipe labels and a capability band for conditional formatting. Spec limits are
+      illustrative SAC305 values, not IPC-mandated. Rebuilt each run.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [line_code, product_code, metric_name, window_seq]
+    columns:
+      - name: line_code
+        description: "{{ doc('col_line_code') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: line_name
+        description: Line name from the `dim_line` seed.
+      - name: product_code
+        description: "{{ doc('col_product_code') }}"
+      - name: metric_name
+        description: "{{ doc('col_metric_name') }}"
+        data_tests: [not_null]
+      - name: metric_label
+        description: Readable metric name with its unit.
+      - name: unit
+        description: Unit of the metric.
+      - name: window_seq
+        description: "{{ doc('col_window_seq') }}"
+        data_tests: [not_null]
+      - name: window_label
+        description: "`W<seq> · MM-DD HH:MI → MM-DD HH:MI` (simulated UTC), `open` for the last window."
+        data_tests: [not_null]
+      - name: window_start_utc
+        description: Window start (simulated UTC, no time zone).
+      - name: window_end_utc
+        description: Window end (simulated UTC, no time zone); null while open.
+      - name: window_start_sim_hour
+        description: Window start as simulated hours since the baseline start.
+      - name: window_end_sim_hour
+        description: Window end as simulated hours since the baseline start; null while open.
+      - name: recipe_code
+        description: "{{ doc('col_recipe_code') }}"
+      - name: recipe_version
+        description: "{{ doc('col_recipe_version') }}"
+      - name: recipe_label
+        description: "Recipe version and peak setpoint, for example `v2 · 252 °C`."
+      - name: sample_n
+        description: Points in the window.
+      - name: mean
+        description: Mean of the metric in the window.
+      - name: sigma
+        description: Within-window sigma (mean moving range / 1.128).
+      - name: min_value
+        description: Smallest value in the window.
+      - name: max_value
+        description: Largest value in the window.
+      - name: lsl
+        description: Illustrative lower spec limit (null for a one-sided metric).
+      - name: usl
+        description: Illustrative upper spec limit.
+      - name: cp
+        description: "{{ doc('col_cp') }}"
+      - name: cpu
+        description: "{{ doc('col_cpu') }}"
+      - name: cpl
+        description: "{{ doc('col_cpl') }}"
+      - name: cpk
+        description: "{{ doc('col_cpk') }}"
+      - name: capability_band
+        description: "`< 1.00`, `1.00-1.33`, `≥ 1.33` (illustrative targets), or `n too small` when Cpk is not reported."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['< 1.00', '1.00-1.33', '≥ 1.33', 'n too small']
+
+  - name: bi_incident_evidence
+    description: >
+      Power BI. Every evidence row (`mart_incident_evidence`) with its incident's window,
+      triggers and status beside it, category labels, display texts and, for factor rows, the
+      minutes to onset and their timing. The same rows the grounded report cites; observations,
+      not verdicts. Rebuilt each run.
+    columns:
+      - name: evidence_id
+        description: "Stable id: `<incident_id>:<category>:<metric_name>:<line_code>`."
+        data_tests: [unique, not_null]
+      - name: incident_id
+        description: Incident the row belongs to.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('mart_incident')
+                field: incident_id
+      - name: incident_label
+        description: "`<incident_id> · <line> · <start> → <end>` (simulated UTC), for a slicer."
+        data_tests: [not_null]
+      - name: incident_line_code
+        description: Line on which the incident was detected.
+      - name: incident_triggers
+        description: "`process`, `quality` or `both`."
+      - name: incident_signal_metrics
+        description: Metrics that signalled, comma-separated.
+      - name: incident_status
+        description: "`open` or `closed`."
+      - name: window_start_utc
+        description: Incident window start (simulated UTC, no time zone).
+      - name: window_end_utc
+        description: Incident window end (simulated UTC, no time zone).
+      - name: window_duration_h
+        description: Incident window length in hours.
+      - name: baseline_start_utc
+        description: Baseline window start (simulated UTC, no time zone).
+      - name: baseline_end_utc
+        description: Baseline window end (simulated UTC, no time zone).
+      - name: line_code
+        description: Line the row describes.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_line')
+                field: line_code
+      - name: line_name
+        description: Line name from the `dim_line` seed.
+      - name: scope
+        description: "`affected` or `control`."
+        data_tests: [not_null]
+      - name: category
+        description: "`process`, `equipment`, `quality`, `recipe`, `material` or `maintenance`."
+        data_tests: [not_null]
+      - name: category_label
+        description: Readable category.
+        data_tests: [not_null]
+      - name: row_type
+        description: "`metric` (baseline against incident) or `factor` (a change near the onset)."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [metric, factor]
+      - name: metric_name
+        description: The metric, or the factor's code (`v<version>`, batch or maintenance code).
+      - name: unit
+        description: Unit of the values (`min` for factor rows).
+      - name: baseline_value
+        description: Value in the baseline window; null for factor rows.
+      - name: incident_value
+        description: Value in the incident window; for factor rows the minutes to onset.
+      - name: delta
+        description: "`incident_value - baseline_value`; null for factor rows."
+      - name: baseline_text
+        description: Previous recipe or batch, or the baseline top defect code.
+      - name: incident_text
+        description: New recipe, batch status, maintenance type and description, or the incident top defect code.
+      - name: baseline_display
+        description: Baseline side as one text (the value, the code with its share, or the factor text).
+      - name: incident_display
+        description: Incident side as one text (the value, the code with its share, or the factor text).
+      - name: baseline_n
+        description: Points, boards or inspections behind the baseline value.
+      - name: incident_n
+        description: Points, boards or inspections behind the incident value.
+      - name: minutes_to_onset
+        description: Factor rows only, minutes from the incident start to the factor's start (negative = before).
+      - name: onset_timing
+        description: "Factor rows only: `before onset`, `≤ 30 min after` (still a candidate cause) or `after onset`."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [before onset, ≤ 30 min after, after onset]
+      - name: completeness_pct
+        description: QC completeness of the line in the incident window.
+
+  - name: bi_data_quality_summary
+    description: >
+      Power BI. Every data quality check (`mart_data_quality`) with a flat status, and on every
+      row the newest recorded dbt run (`mart_dbt_test_run`). The table is built during a dbt run,
+      so that run is the previous one (a run's own row appears once it has ended). Rebuilt each
+      run.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [source, check_name]
+    columns:
+      - name: source
+        description: Lake source (Bronze table) the check is about.
+        data_tests: [not_null]
+      - name: check_name
+        description: The check (see `mart_data_quality`).
+        data_tests: [not_null]
+      - name: check_description
+        description: What the check counts, in words.
+      - name: observed_n
+        description: Rows with the issue (boards inspected for `completeness`); null for `freshness`.
+      - name: total_n
+        description: Rows checked.
+      - name: pct
+        description: "`100 * observed_n / total_n`, 2 decimals."
+      - name: status
+        description: >
+          `issue` when the check found rows (duplicates are still dropped and nulls kept by the
+          pipeline; completeness below 100 %), `clean` when it found none, `info` for freshness.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [clean, issue, info]
+      - name: last_business_utc
+        description: "`freshness` only: newest business time of the source (simulated UTC, no time zone)."
+      - name: last_loaded_at_utc
+        description: "`freshness` only: newest Bronze load of the source (wall clock UTC, no time zone)."
+      - name: latest_dbt_status
+        description: Status of the newest recorded dbt build/test run (`pass`, `warn`, `fail`); null if none.
+      - name: latest_dbt_finished_at_utc
+        description: When that run ended (wall clock UTC, no time zone).
+      - name: latest_dbt_dag_run_id
+        description: Airflow DAG run id of that run; null for a run outside Airflow.
+      - name: latest_dbt_tests_total
+        description: Tests selected in that run.
+      - name: latest_dbt_tests_failed
+        description: Tests that failed or errored in that run.
+
 unit_tests:
+  - name: incident_merges_signals_within_the_gap_and_splits_after
+    description: >
+      Three rule-1 bursts on SMT-03. The second starts 56 min after the first ends, inside the
+      120 min close gap, so they merge; the third starts 126 min after, so it opens a new
+      incident. The newest board (14:00) is 2 h after the first end, so only the first is closed.
+    model: mart_incident
+    given:
+      - input: ref('spc_points')
+        rows:
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 10:00:00+00", rule_1: true, rule_2: false, rule_3: false, is_signal: true}
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 10:02:00+00", rule_1: true, rule_2: false, rule_3: false, is_signal: true}
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 10:04:00+00", rule_1: true, rule_2: false, rule_3: false, is_signal: true}
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 11:00:00+00", rule_1: true, rule_2: false, rule_3: false, is_signal: true}
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 11:02:00+00", rule_1: true, rule_2: false, rule_3: false, is_signal: true}
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 11:04:00+00", rule_1: true, rule_2: false, rule_3: false, is_signal: true}
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 12:00:00+00", rule_1: false, rule_2: false, rule_3: false, is_signal: false}
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 13:10:00+00", rule_1: true, rule_2: false, rule_3: false, is_signal: true}
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 13:12:00+00", rule_1: true, rule_2: false, rule_3: false, is_signal: true}
+          - {line_code: SMT-03, product_code: PCB-X72, metric_name: peak_temp_c, reflow_start_utc: "2026-01-05 13:14:00+00", rule_1: true, rule_2: false, rule_3: false, is_signal: true}
+      # SQL format: an empty dict fixture has no columns.
+      - input: ref('fct_qc_inspection')
+        format: sql
+        rows: select null::uuid as board_id, null::text as result where false
+      - input: ref('fct_board_reflow')
+        rows:
+          - {board_id: "00000000-0000-0000-0000-000000000001", line_code: SMT-03, product_code: PCB-X72, reflow_start_utc: "2026-01-05 14:00:00+00"}
+      - input: ref('spc_baseline')
+        rows:
+          - {line_code: SMT-03, product_code: PCB-X72, baseline_start_utc: "2026-01-05 00:00:00+00", baseline_end_utc: "2026-01-05 08:00:00+00"}
+    expect:
+      rows:
+        - {incident_id: INC-SMT-03-202601051000, line_code: SMT-03, window_start_utc: "2026-01-05 10:00:00+00", window_end_utc: "2026-01-05 11:04:00+00", triggers: process, signal_metrics: peak_temp_c, process_signal_n: 2, quality_bins_n: 0, status: closed}
+        - {incident_id: INC-SMT-03-202601051310, line_code: SMT-03, window_start_utc: "2026-01-05 13:10:00+00", window_end_utc: "2026-01-05 13:14:00+00", triggers: process, signal_metrics: peak_temp_c, process_signal_n: 1, quality_bins_n: 0, status: open}
+
+  - name: incident_qc_needs_two_flagged_bins_in_a_row
+    description: >
+      Baseline 1 fail in 5 boards (p0 0.2); with 3 boards per 2 h bin the limit is
+      0.2 + 3 * sqrt(0.16 / 3) = 0.89, so only 3 fails of 3 flag a bin. 08-10 is flagged alone
+      (10-12 has 1 fail): no signal. 12-14 and 14-16 are flagged in a row: one incident from
+      12:00 to 16:00. 16-18 has 2 fails of 2, below the 3-board minimum, so it does not extend it.
+    model: mart_incident
+    overrides:
+      vars:
+        incident_qc_bin_min_n: 3
+    given:
+      - input: ref('spc_points')
+        format: sql
+        rows: >
+          select null::text as line_code, null::text as product_code, null::text as metric_name,
+          null::timestamptz as reflow_start_utc, null::boolean as rule_1,
+          null::boolean as rule_2, null::boolean as rule_3, null::boolean as is_signal
+          where false
+      - input: ref('spc_baseline')
+        rows:
+          - {line_code: SMT-02, product_code: PCB-X72, baseline_start_utc: "2026-01-05 00:00:00+00", baseline_end_utc: "2026-01-05 08:00:00+00"}
+      - input: ref('fct_board_reflow')
+        rows:
+          - {board_id: "00000000-0000-0000-0000-000000000001", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 01:00:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000002", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 02:00:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000003", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 03:00:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000004", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 04:00:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000005", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 05:00:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000011", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 08:10:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000012", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 08:20:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000013", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 08:30:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000021", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 10:10:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000022", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 10:20:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000023", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 10:30:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000031", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 12:10:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000032", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 12:20:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000033", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 12:30:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000041", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 14:10:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000042", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 14:20:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000043", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 14:30:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000051", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 16:10:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000052", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 16:20:00+00"}
+      - input: ref('fct_qc_inspection')
+        rows:
+          - {board_id: "00000000-0000-0000-0000-000000000001", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000002", result: PASS}
+          - {board_id: "00000000-0000-0000-0000-000000000003", result: PASS}
+          - {board_id: "00000000-0000-0000-0000-000000000004", result: PASS}
+          - {board_id: "00000000-0000-0000-0000-000000000005", result: PASS}
+          - {board_id: "00000000-0000-0000-0000-000000000011", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000012", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000013", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000021", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000022", result: PASS}
+          - {board_id: "00000000-0000-0000-0000-000000000023", result: PASS}
+          - {board_id: "00000000-0000-0000-0000-000000000031", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000032", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000033", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000041", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000042", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000043", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000051", result: FAIL}
+          - {board_id: "00000000-0000-0000-0000-000000000052", result: FAIL}
+    expect:
+      rows:
+        - {incident_id: INC-SMT-02-202601051200, line_code: SMT-02, window_start_utc: "2026-01-05 12:00:00+00", window_end_utc: "2026-01-05 16:00:00+00", triggers: quality, signal_metrics: defect_rate, process_signal_n: 0, quality_bins_n: 2, status: open}
+
   - name: scd2_closes_on_soft_delete_and_drops_zero_length
     description: >
       Recipe 1: v1 then v2, then a soft delete at 18:00 closes v2 and adds no version.
@@ -615,3 +1509,97 @@ unit_tests:
       rows:
         - {line_code: SMT-02, metric_name: ramp_rate_c_per_s, window_seq: 1, sample_n: 3, mean: 1.5, cp: null, cpu: 0.752, cpl: null, cpk: 0.752}
         - {line_code: SMT-03, metric_name: ramp_rate_c_per_s, window_seq: 1, sample_n: 2, mean: 1.5, cp: null, cpu: null, cpl: null, cpk: null}
+
+  - name: fct_qc_inspection_incr_late_rows
+    description: >
+      Watermark 10:00 (wall clock). Q2 is a late record loaded at 11:00; Q3 was loaded before
+      but its board's MES row arrived at 11:00. Only those two are recomputed; Q1 is untouched.
+    model: fct_qc_inspection
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      # SQL format: a dict fixture of `this` would read its columns from the table, which does
+      # not exist yet on an empty database (CI, the first DAG run after a reset).
+      - input: this
+        format: sql
+        rows: select '2026-12-01 10:00:00+00'::timestamptz as _loaded_at
+      - input: ref('stg_qc_inspection')
+        rows:
+          - {id: "00000000-0000-0000-0000-0000000000a1", inspection_code: Q1, board_id: "00000000-0000-0000-0000-000000000001", result: PASS, inspected_at_utc: "2026-01-05 00:00:00+00", received_at_utc: "2026-01-05 00:01:00+00", _loaded_at: "2026-12-01 09:00:00+00"}
+          - {id: "00000000-0000-0000-0000-0000000000a2", inspection_code: Q2, board_id: "00000000-0000-0000-0000-000000000002", result: FAIL, inspected_at_utc: "2026-01-05 00:00:00+00", received_at_utc: "2026-01-05 05:00:00+00", _loaded_at: "2026-12-01 11:00:00+00"}
+          - {id: "00000000-0000-0000-0000-0000000000a3", inspection_code: Q3, board_id: "00000000-0000-0000-0000-000000000003", result: PASS, inspected_at_utc: "2026-01-05 00:00:00+00", received_at_utc: "2026-01-05 00:01:00+00", _loaded_at: "2026-12-01 09:00:00+00"}
+      - input: ref('stg_mes_production')
+        rows:
+          - {id: "00000000-0000-0000-0000-000000000001", board_code: B1, line_code: SMT-02, product_code: PCB-X72, _loaded_at: "2026-12-01 09:00:00+00"}
+          - {id: "00000000-0000-0000-0000-000000000002", board_code: B2, line_code: SMT-02, product_code: PCB-X72, _loaded_at: "2026-12-01 09:00:00+00"}
+          - {id: "00000000-0000-0000-0000-000000000003", board_code: B3, line_code: SMT-03, product_code: PCB-X72, _loaded_at: "2026-12-01 11:00:00+00"}
+    expect:
+      rows:
+        - {inspection_code: Q2, board_code: B2, line_code: SMT-02, lateness_min: "300.00", is_late: true, _loaded_at: "2026-12-01 11:00:00+00"}
+        - {inspection_code: Q3, board_code: B3, line_code: SMT-03, lateness_min: "1.00", is_late: false, _loaded_at: "2026-12-01 11:00:00+00"}
+
+  - name: fct_board_reflow_incr_late_recipe_change
+    description: >
+      Watermark 10:00 (wall clock). Recipe R changes to v2 at 12:00 simulated time, but the change
+      is loaded at 11:00, after B1 and B2. B2 (reflow 13:00) is recomputed onto v2; B3 is new and
+      gets v2; B1 (reflow 11:00, before the change) is untouched.
+    model: fct_board_reflow
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      # SQL format: a dict fixture of `this` would read its columns from the table, which does
+      # not exist yet on an empty database (CI, the first DAG run after a reset).
+      - input: this
+        format: sql
+        rows: select '2026-12-01 10:00:00+00'::timestamptz as _loaded_at
+      - input: ref('stg_mes_production')
+        rows:
+          - {id: "00000000-0000-0000-0000-000000000001", board_code: B1, line_code: SMT-03, product_code: PCB-X72, recipe_id: "00000000-0000-0000-0000-0000000000f1", material_batch_id: "00000000-0000-0000-0000-0000000000e1", reflow_start_utc: "2026-01-05 11:00:00+00", _loaded_at: "2026-12-01 09:00:00+00"}
+          - {id: "00000000-0000-0000-0000-000000000002", board_code: B2, line_code: SMT-03, product_code: PCB-X72, recipe_id: "00000000-0000-0000-0000-0000000000f1", material_batch_id: "00000000-0000-0000-0000-0000000000e1", reflow_start_utc: "2026-01-05 13:00:00+00", _loaded_at: "2026-12-01 09:00:00+00"}
+          - {id: "00000000-0000-0000-0000-000000000003", board_code: B3, line_code: SMT-03, product_code: PCB-X72, recipe_id: "00000000-0000-0000-0000-0000000000f1", material_batch_id: "00000000-0000-0000-0000-0000000000e1", reflow_start_utc: "2026-01-05 14:00:00+00", _loaded_at: "2026-12-01 11:00:00+00"}
+      - input: ref('int_board_thermal_metrics')
+        rows:
+          - {board_id: "00000000-0000-0000-0000-000000000001", sample_count: 165, temp_null_count: 0, missing_temp_pct: 0, peak_temp_c: 245, _loaded_at: "2026-12-01 09:00:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000002", sample_count: 165, temp_null_count: 0, missing_temp_pct: 0, peak_temp_c: 252, _loaded_at: "2026-12-01 09:00:00+00"}
+      - input: ref('stg_recipe_history')
+        rows:
+          - {id: "00000000-0000-0000-0000-0000000000f1", recipe_version: 1, effective_at_utc: "2026-01-05 00:00:00+00", _loaded_at: "2026-12-01 09:00:00+00"}
+          - {id: "00000000-0000-0000-0000-0000000000f1", recipe_version: 2, effective_at_utc: "2026-01-05 12:00:00+00", _loaded_at: "2026-12-01 11:00:00+00"}
+      - input: ref('stg_erp_material_batch_history')
+        rows:
+          - {id: "00000000-0000-0000-0000-0000000000e1", status: IN_USE, status_changed_at_utc: "2026-01-05 00:00:00+00", _loaded_at: "2026-12-01 09:00:00+00"}
+      - input: ref('dim_recipe')
+        rows:
+          - {recipe_version_key: v1, recipe_id: "00000000-0000-0000-0000-0000000000f1", recipe_version: 1, valid_from_utc: "2026-01-05 00:00:00+00", valid_to_utc: "2026-01-05 12:00:00+00"}
+          - {recipe_version_key: v2, recipe_id: "00000000-0000-0000-0000-0000000000f1", recipe_version: 2, valid_from_utc: "2026-01-05 12:00:00+00", valid_to_utc: null}
+      - input: ref('dim_material_batch')
+        rows:
+          - {batch_version_key: m1, material_batch_id: "00000000-0000-0000-0000-0000000000e1", batch_code: SP-0001, status: IN_USE, valid_from_utc: "2026-01-05 00:00:00+00", valid_to_utc: null}
+    expect:
+      rows:
+        - {board_code: B2, recipe_version_key: v2, recipe_version: 2, batch_code: SP-0001, sample_count: 165, is_reliable: true, _loaded_at: "2026-12-01 09:00:00+00"}
+        - {board_code: B3, recipe_version_key: v2, recipe_version: 2, batch_code: SP-0001, sample_count: 0, is_reliable: false, _loaded_at: "2026-12-01 11:00:00+00"}
+
+  - name: mart_qc_completeness_counts_missing_qc
+    description: >
+      Hour 10: three boards, two inspected (one late, one failed), so 66.67 %. Hour 11: one
+      board, inspected, 100 %.
+    model: mart_qc_completeness
+    given:
+      - input: ref('fct_board_reflow')
+        rows:
+          - {board_id: "00000000-0000-0000-0000-000000000001", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 10:00:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000002", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 10:20:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000003", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 10:40:00+00"}
+          - {board_id: "00000000-0000-0000-0000-000000000004", line_code: SMT-02, product_code: PCB-X72, reflow_start_utc: "2026-01-05 11:00:00+00"}
+      - input: ref('fct_qc_inspection')
+        rows:
+          - {board_id: "00000000-0000-0000-0000-000000000001", result: PASS, is_late: false}
+          - {board_id: "00000000-0000-0000-0000-000000000002", result: FAIL, is_late: true}
+          - {board_id: "00000000-0000-0000-0000-000000000004", result: PASS, is_late: false}
+    expect:
+      rows:
+        - {line_code: SMT-02, reflow_hour_utc: "2026-01-05 10:00:00+00", boards_reflowed: 3, boards_inspected: 2, boards_inspected_late: 1, boards_failed: 1, completeness_pct: 66.67}
+        - {line_code: SMT-02, reflow_hour_utc: "2026-01-05 11:00:00+00", boards_reflowed: 1, boards_inspected: 1, boards_inspected_late: 0, boards_failed: 0, completeness_pct: "100.00"}

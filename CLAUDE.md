@@ -1,6 +1,27 @@
 # CLAUDE.md
 
-> **Status: Phase 1, Steps 1-8 done** (scaffold, `common/`, infrastructure in Compose, OLTP schema, FK schema check, seeded simulator with S1, Debezium CDC, `lake-sink` to Parquet, idempotent Bronze loader, dbt Silver and Gold with SCD2 and frozen SPC limits, Airflow DAG `smt_pipeline` with an offset-proof baseline freeze, `mart_capability` per recipe window, Streamlit dashboard at http://127.0.0.1:8501, end-to-end check `scripts/smoke_e2e.py`, GitHub Actions CI `.github/workflows/ci.yml`). **Phase 1 is complete. Phase 2 Step 1 is done** (telemetry duplicates 2 % and nulls 1 % injected by the presets, counts in ground truth, `smoke_e2e.py` 9/9 on `smoke` and `full`). Next is Step 2 (late QC + incremental facts), only after the user approves. Everything else is the planned contract. Update the docs when reality differs.
+> **Status: Phases 1-4 complete.** Phase 1, Steps 1-8 (scaffold, `common/`, infrastructure in Compose, OLTP schema, FK schema check, seeded simulator with S1, Debezium CDC, `lake-sink` to Parquet, idempotent Bronze loader, dbt Silver and Gold with SCD2 and frozen SPC limits, Airflow DAG `smt_pipeline` with an offset-proof baseline freeze, `mart_capability` per recipe window, Streamlit dashboard at http://127.0.0.1:8501 (optional `dev-ui` profile since the Power BI step), end-to-end check `scripts/smoke_e2e.py`, GitHub Actions CI `.github/workflows/ci.yml`). **Phases 1, 2, 3 and 4 are complete.**
+> - Step 1: telemetry duplicates 2 % and nulls 1 %.
+> - Step 2: late QC 5 % at 2-12 sim-h with `--hold-late` / `--release-late`, incremental `delete+insert` facts by the `_loaded_at` watermark, and `mart_qc_completeness`.
+> - Step 3: `mart_data_quality`, the dbt test run audit (`audit.dbt_test_run` via on-run-end hook, view `mart_dbt_test_run`), and the dashboard Data quality tab.
+> - Step 4: S2 on `full`: paste batch `SP-0008` with a latent defect on both lines h54-62, `QUARANTINED` at h62, maintenance distractor on `SMT-02`. It is surfaced in the Timeline tab (QC by line and batch, QUARANTINED batch label) and proven by generator and Gold tests.
+> - Step 5: S3 on `full`: the `SMT-02` oven fan wears from h78 (latent preset `fan_wear`, -20 % by h110), so the peak drifts down and spreads (WE rules 2-4 before rule 1) and cold-joint defects rise late. An `INSPECTION` alarm at h100 is only reset; a `CORRECTIVE` repair at h110 restores it. The distractor is the SMT-02 batch rollover at h88. Gold gets `fct_board_reflow.mean_fan_rpm`, and the Timeline tab an hourly fan speed row. Proven by generator and Gold tests.
+> - Step 6: tuning review (no constant changed; margins are in simulator-and-scenarios.md), and `smoke_e2e` checks `S2 shared paste batch` and `S3 fan drift and repair`. They run on `full` and report SKIP on `smoke`.
+>
+> - Phase 3 Step 1: `gold.mart_incident`, detected from Gold only. Process trigger: ≥ 3 rule-1 or ≥ 8 rule-2/3 points in 30 min. Quality trigger: a QC p-chart in 2 h bins with a pooled baseline p, 2 bins in a row. Merge gap 120 min, retuned from 60 because S3 split. Vars are in `dbt_project.yml`. Result: 4 incidents on `full`, 1 on `smoke`.
+> - Phase 3 Step 2: `gold.mart_incident_evidence` (long format, every line of the product), with metric rows (process, equipment, quality) and factor rows (recipe, material, maintenance) with minutes to onset. Gold services `fetch_incidents`, `fetch_incident_evidence`, `fetch_latest_dbt_run`.
+> - Phase 3 Step 3: the dashboard tab "Incident evidence" (tables only).
+> - Phase 3 Step 4: `src/smt_trace/report/`. A deterministic template ranks hypotheses and rules out confounders. A validator checks ids, numbers and times. An optional OpenAI-compatible LLM goes through stdlib `urllib` and is used only when its output validates.
+>
+> - Power BI step: Power BI Desktop (host, Import) is the primary BI layer. It reads 6 flat dbt tables `gold.bi_*` (no UUIDs, timestamps without time zone in UTC; tables, not views, so a dbt run never leaves them missing). Setup is in `bi/README.md`. Streamlit moved to the Compose profile `dev-ui`.
+>
+> Fault counts are in ground truth. `smoke_e2e.py` passes 16/16 with 2 skipped on `smoke`, and 18/18 on `full`, without the dashboard container. Update the docs when reality differs.
+> - Phase 4:
+>   - Backfill CLI `python -m smt_trace.backfill`, idempotent: it reloads the lake files of a partition-hour window and sources with `load_file(replace=True)`, then the next DAG run recomputes the facts. Proven twice on `full` with identical Gold fingerprints.
+>   - Tuning review: no var changed. The QC trigger has the thinnest margin (1 bin).
+>   - Root `README.md` and `docs/demo-walkthrough.md`.
+>
+> The project is complete. New work starts only on the user's request.
 
 ## 1. Project Overview
 
@@ -19,15 +40,21 @@ Phases (one at a time, each verified before the next):
 | 1 | End-to-end slice: all services, scenario S1 only, no injected faults, SPC page, light CI |
 | 2 | Duplicates, late QC, nulls; scenarios S2 and S3; incremental late handling; data quality page |
 | 3 | Incident detection, `mart_incident_evidence`, evidence page, AI report |
-| 4 | Backfill command, tuning, README and demo walkthrough |
+| 4 | Backfill command, tuning, README and demo walkthrough (done) |
 
 Phase 2 steps (one per approval):
 1. Telemetry duplicates and nulls (done).
-2. Late QC (5 %, 2-12 sim-h, `--hold-late` / `--release-late`) and incremental facts (`delete+insert` by the `_loaded_at` watermark), with `completeness_pct`.
-3. `mart_data_quality`, the dbt test outcome, and the dashboard data quality tab.
-4. S2: a defective paste batch on both lines (`full`).
-5. S3: the SMT-02 fan degrades, then a repair (`full`).
-6. Threshold tuning, and `smoke_e2e` for S2/S3.
+2. Late QC (5 %, 2-12 sim-h, `--hold-late` / `--release-late`) and incremental facts (`delete+insert` by the `_loaded_at` watermark), with `completeness_pct` (done).
+3. `mart_data_quality`, the dbt test outcome, and the dashboard data quality tab (done).
+4. S2: a defective paste batch on both lines (`full`) (done).
+5. S3: the SMT-02 fan degrades, then a repair (`full`) (done).
+6. Threshold tuning, and `smoke_e2e` for S2/S3 (done).
+
+Phase 3 steps (all built together, as the user decided):
+1. Incident detection, `gold.mart_incident`, with the triggers tuned on data (done).
+2. Evidence mart, `gold.mart_incident_evidence`, and its Gold services (done).
+3. Dashboard tab "Incident evidence" (done).
+4. Report: template, validator and optional LLM (`src/smt_trace/report/`), plus 2 `smoke_e2e` checks (done).
 
 ## 2. Tech Stack
 
@@ -41,7 +68,7 @@ Phase 2 steps (one per approval):
 | Data lake | RustFS (S3-compatible), Parquet via PyArrow |
 | Warehouse | PostgreSQL 16 (DWH), dbt Core |
 | Orchestration | Apache Airflow, LocalExecutor |
-| Dashboard | Streamlit + Plotly |
+| BI | Power BI Desktop on the Windows host (Import from `gold.bi_*`, files in `bi/`); Streamlit + Plotly as the optional `dev-ui` profile |
 | Libraries | `confluent-kafka`, `boto3`, `psycopg` 3 |
 | LLM | Template mode, or any OpenAI-compatible endpoint |
 | Quality | `pytest`, `ruff`, dbt tests, GitHub Actions |
@@ -57,7 +84,7 @@ uv sync                                     # install dependencies (dev includes
 uv run python scripts/generate_env.py       # create .env (first time only)
 uv run ruff check .                         # lint
 uv run --env-file .env pytest               # tests (database tests need the stack)
-docker compose up -d --wait                 # start the stack
+docker compose up -d --wait                 # start the stack (headless data platform; no dashboard)
 uv run --env-file .env python scripts/check_rustfs.py   # S3 check
 uv run --env-file .env python scripts/check_kafka.py    # host-to-Kafka check
 uv run --env-file .env python scripts/check_schema.py   # fails only on FOREIGN KEYs
@@ -65,19 +92,26 @@ uv run --env-file .env python scripts/register_connector.py   # Debezium; BEFORE
 docker compose build airflow lake-sink simulator   # after src/, preset or docker/ changes
 docker compose run --rm simulator --preset smoke   # 24 sim-hours
 docker compose run --rm simulator --preset full    # 5 sim-days
+docker compose run --rm simulator --preset smoke --hold-late      # without the late QC records...
+docker compose run --rm simulator --preset smoke --release-late   # ...then only those (after a DAG run)
 uv run --env-file .env python scripts/check_lake.py   # lake complete after a replay
 docker compose exec airflow airflow dags unpause smt_pipeline   # paused at creation; then every 5 min
 docker compose exec airflow airflow dags trigger smt_pipeline   # one run now (returns before it ends)
 uv run --env-file .env python -m smt_trace.loader     # by hand: lake -> bronze (pause the DAG first)
+uv run --env-file .env python -m smt_trace.backfill --from 2026-01-06T06 --to 2026-01-06T14 [--source telemetry] [--dry-run]   # reload lake files into bronze (pause the DAG; then unpause + trigger)
 docker compose exec airflow /home/airflow/dbt-venv/bin/dbt build   # by hand: silver + gold + tests
+docker compose exec airflow /home/airflow/dbt-venv/bin/dbt build --full-refresh -s fct_board_reflow fct_qc_inspection+   # once on a pre-Step-2 stack, or after a fact column change
 uv run python scripts/build_dbt_docs.py   # dbt-docs.html from dbt/target (copy steps: walkthrough A8); exit 1 on gaps
-docker compose build dashboard              # after src/ or dashboard/ changes; then up -d --wait dashboard
-start http://127.0.0.1:8501                 # dashboard (starts with the stack; reads gold only)
+# Power BI Desktop: PostgreSQL 127.0.0.1:5434, database dwh, Import, select gold.bi_* + gold.dim_line (bi/README.md)
+docker compose --profile dev-ui build dashboard              # optional Streamlit dev UI: after src/ or dashboard/ changes
+docker compose --profile dev-ui up -d --wait dashboard       # start it (not part of the default stack)
+start http://127.0.0.1:8501                 # dev UI (reads gold only; tab 5 = incident evidence and the grounded report)
+# optional LLM report: set LLM_BASE_URL (OpenAI-compatible, .../v1), LLM_MODEL, LLM_API_KEY in .env, then start the dev UI
 uv run --env-file .env streamlit run dashboard/app.py --server.address 127.0.0.1 --server.port 8502   # from the host
-uv run --env-file .env python scripts/smoke_e2e.py           # end-to-end check of the running stack (8 checks)
-uv run --env-file .env python scripts/smoke_e2e.py --reset   # DELETES all local data, replays smoke, runs the DAG, checks
+uv run --env-file .env python scripts/smoke_e2e.py           # end-to-end check of the running stack (18 checks; S2/S3 SKIP on smoke; dashboard HTTP only if dev-ui runs)
+uv run --env-file .env python scripts/smoke_e2e.py --reset   # DELETES all local data, replays smoke (late QC held, then released), runs the DAG twice, checks
 uv run pytest -m "not integration"          # the unit tests CI runs (no stack)
-docker compose down -v                      # reset: DELETES all local data
+docker compose --profile dev-ui down -v     # reset: DELETES all local data (the profile also removes a running dev UI)
 ```
 
 CI (`.github/workflows/ci.yml`, every push and PR) runs ruff, the non-integration tests, and `dbt build` on empty Postgres service containers. It then runs `build_dbt_docs.py` and `check_schema.py`. A replay needs empty volumes. Ports, setup and troubleshooting: [runbook](.claude/docs/runbook.md).
@@ -88,7 +122,8 @@ CI (`.github/workflows/ci.yml`, every push and PR) runs ruff, the non-integratio
 simulator ─> OLTP ─ Debezium ─> Kafka <─ simulator (telemetry)
                                   └─> sink ─> Parquet (RustFS)
         Airflow (every 5 min): load Bronze ─> dbt build Silver, Gold
-                                  Gold ─> Streamlit ─> report (template | LLM)
+                                  Gold ─> gold.bi_* ─> Power BI Desktop (host, Import)
+                                  Gold ─> Streamlit dev-ui (optional) ─> report (template | LLM)
 ```
 
 - **Keys.** Every OLTP table has `id UUID PRIMARY KEY` (deterministic from the seed) and a readable code (`board_code`, `recipe_code`, `batch_code`, ...). Join on ids; display codes.
@@ -97,9 +132,12 @@ simulator ─> OLTP ─ Debezium ─> Kafka <─ simulator (telemetry)
 - **Soft delete.** `is_delete` flags rows. Silver exposes `is_deleted` and excludes those rows from current state and facts.
 - **Bronze** is raw JSONB, loaded with `COPY`, made idempotent by a file manifest.
 - **SCD2** (`dim_recipe`, `dim_material_batch`) is built from Silver CDC history with `lead()`. No `dbt snapshot`.
-- **Facts** join the dimension version valid at the board's reflow time.
+- **Facts** join the dimension version valid at the board's reflow time. They are incremental (`delete+insert`): each run recomputes the rows touched by Silver rows loaded after the `_loaded_at` watermark, so late records of any delay are picked up.
 - **SPC** is one point per board (I-MR). Limits are frozen from a baseline window and stay in force across recipe changes.
-- **Evidence** is long format with a stable `evidence_id`. The AI report cites those ids and is validated.
+- **Data quality** per source and check is in `gold.mart_data_quality`. Every `dbt build`/`test` is recorded by an on-run-end hook in `audit.dbt_test_run`, which is read through `gold.mart_dbt_test_run`.
+- **Power BI tables** (`gold.bi_*`) flatten Gold for Import: labels joined in, flags as labels and severities, UTC timestamps without time zone, codes only. They are dbt tables rebuilt every run.
+- **Incidents** (`gold.mart_incident`) come from Gold only: SPC rule clusters or a QC p-chart. Thresholds are dbt vars `incident_*`.
+- **Evidence** (`gold.mart_incident_evidence`) is long format with a stable `evidence_id`. The report (template by default, optional LLM) cites those ids, and every claim is validated before it is shown.
 
 ## 5. Key Constraints
 
@@ -127,4 +165,6 @@ Mandatory. Ask the user before breaking any of them.
 | [.claude/docs/spc-and-evidence.md](.claude/docs/spc-and-evidence.md) | Working on metrics, control limits, incidents, the evidence mart, dashboard or AI report. |
 | [.claude/docs/coding-conventions.md](.claude/docs/coding-conventions.md) | Before writing any Python, SQL, DAG or test. |
 | [.claude/docs/runbook.md](.claude/docs/runbook.md) | Setting up the machine, running the stack or debugging a failure. |
+| [README.md](README.md), [docs/demo-walkthrough.md](docs/demo-walkthrough.md) | Presenting the project, or running the end-to-end demo. |
+| [bi/README.md](bi/README.md) | Connecting Power BI Desktop, the model and the suggested pages. |
 | [.claude/docs/walkthrough.md](.claude/docs/walkthrough.md) | Showing the user how to trace data through every layer by hand (Vietnamese). |

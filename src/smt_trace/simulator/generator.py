@@ -33,15 +33,27 @@ HOT_ONSET_C = 247.0
 HOT_FULL_C = 252.0
 DEFECTS_NORMAL = ("INSUFFICIENT_SOLDER", "TOMBSTONE", "BRIDGING", "SOLDER_BALL")
 DEFECTS_HOT = ("COMPONENT_DISCOLORATION", "BRIDGING", "PAD_LIFT")
+# Defects of a paste batch with a latent problem (preset `paste_defect_pct`, `void_shift_pct`).
+DEFECTS_PASTE = ("SOLDER_BALL", "EXCESS_VOIDING")
+# A board that runs too cold (measured peak below 240 C) wets poorly: the extra failure
+# probability grows to COLD_FAIL_P at 235 C. Healthy boards (245 +- 1.2 C) never get there.
+COLD_FAIL_P = 0.12
+COLD_ONSET_C = 240.0
+COLD_FULL_C = 235.0
+DEFECTS_COLD = ("COLD_JOINT", "NON_WETTING")
 VOID_MEAN_PCT = 8.0
 VOID_SIGMA_PCT = 2.0
 
 # Injected faults (preset `faults:`). Each has its own random generator, so enabling one never
 # changes process values, QC results or another fault. Nothing here names a scenario.
 NULLABLE_TELEMETRY = ("board_temp_c", "fan_rpm")
+# A late QC record reaches the system 2-12 simulated hours after the inspection (proposed).
+LATE_QC_MIN_DELAY_MIN = 2 * 60
+LATE_QC_MAX_DELAY_MIN = 12 * 60
 
-# Same-time ordering: material arrives, recipes apply, batches switch, then production.
-P_BATCH_RECEIVE, P_RECIPE, P_BATCH_START, P_MAINTENANCE, P_BOARD, P_QC = range(6)
+# Same-time ordering: material arrives, recipes apply, QA quarantines, batches switch, then
+# production.
+P_BATCH_RECEIVE, P_RECIPE, P_BATCH_HOLD, P_BATCH_START, P_MAINTENANCE, P_BOARD, P_QC = range(7)
 
 
 @dataclass(frozen=True)
@@ -49,6 +61,7 @@ class Insert:
     at: datetime
     table: str
     row: dict[str, Any]
+    late: bool = False  # an injected late record (the writer can hold it back)
 
 
 @dataclass(frozen=True)
@@ -111,10 +124,13 @@ class _Generator:
         self.batch_ids: dict[str, uuid.UUID] = {}
         self.line_batch: dict[str, str] = {}
         self.batch_users: dict[str, set[str]] = defaultdict(set)
+        self.batch_paste: dict[str, tuple[float, float]] = {}  # code -> (void shift, defect p)
+        self.quarantined: set[str] = set()
         self.board_count: dict[str, int] = defaultdict(int)
         self.maintenance_count: dict[str, int] = defaultdict(int)
         self.null_p = preset.faults.null_pct / 100
         self.duplicate_p = preset.faults.duplicate_telemetry_pct / 100
+        self.late_qc_p = preset.faults.late_qc_pct / 100
 
     def _null(self, entity: str) -> bool:
         """One null decision for a single-valued field of `entity` (its own generator)."""
@@ -124,6 +140,16 @@ class _Generator:
 
     def _at(self, hours: float) -> datetime:
         return self.p.start_utc + timedelta(hours=hours)
+
+    def _fan_loss(self, line_code: str, at: datetime) -> float:
+        """Lost fraction of nominal fan speed: grows linearly while a blower wears, 0 after the
+        repair (preset `fan_wear`)."""
+        hours = (at - self.p.start_utc).total_seconds() / 3600
+        for wear in self.p.fan_wear:
+            if wear.line_code == line_code and wear.start_h <= hours < wear.repair_h:
+                progress = (hours - wear.start_h) / (wear.repair_h - wear.start_h)
+                return wear.rpm_loss_pct / 100 * progress
+        return 0.0
 
     def _push(self, at: datetime, priority: int, kind: str, payload: Any) -> None:
         heapq.heappush(self._heap, (at, priority, next(self._seq), kind, payload))
@@ -138,6 +164,10 @@ class _Generator:
             code = f"SP-{number:04d}"
             self._push(self._at(start.at_h) - BATCH_LEAD_TIME, P_BATCH_RECEIVE, "batch", code)
             self._push(self._at(start.at_h), P_BATCH_START, "batch_start", (code, start))
+            self.batch_paste[code] = (start.void_shift_pct, start.paste_defect_pct / 100)
+            if start.quarantine_at_h is not None:
+                at = self._at(start.quarantine_at_h)
+                self._push(at, P_BATCH_HOLD, "batch_quarantine", code)
         for item in self.p.maintenance:
             self._push(self._at(item.at_h), P_MAINTENANCE, "maintenance", item)
 
@@ -156,10 +186,12 @@ class _Generator:
             "recipe_change": self._recipe_change,
             "batch": self._batch_receive,
             "batch_start": self._batch_start,
+            "batch_quarantine": self._batch_quarantine,
             "maintenance": self._maintenance_start,
             "maintenance_end": self._maintenance_end,
             "board": self._board,
             "qc": self._qc,
+            "qc_late": self._qc_late,
         }
         while self._heap:
             at, _priority, _seq, kind, payload = heapq.heappop(self._heap)
@@ -246,7 +278,7 @@ class _Generator:
             previous = self.line_batch.get(line_code)
             if previous is not None:
                 self.batch_users[previous].discard(line_code)
-                if not self.batch_users[previous]:
+                if not self.batch_users[previous] and previous not in self.quarantined:
                     yield Update(
                         at,
                         "erp_material_batch",
@@ -258,6 +290,19 @@ class _Generator:
                     )
             self.line_batch[line_code] = code
             self.batch_users[code].add(line_code)
+
+    def _batch_quarantine(self, at: datetime, code: str) -> Iterator[Event]:
+        """QA holds the batch. Lines must switch away from it at the same time (preset rule)."""
+        self.quarantined.add(code)
+        yield Update(
+            at,
+            "erp_material_batch",
+            self.batch_ids[code],
+            {
+                "status": "QUARANTINED",
+                "status_changed_at_utc": _utc(at),
+            },
+        )
 
     # maintenance ----------------------------------------------------------
 
@@ -299,6 +344,9 @@ class _Generator:
     def _board(self, at: datetime, line_code: str) -> Iterator[Event]:
         if line_code not in self.line_batch:
             raise ValueError(f"no material batch on {line_code} at {at}; check batch_starts")
+        batch_code = self.line_batch[line_code]
+        if batch_code in self.quarantined:
+            raise ValueError(f"{line_code} runs quarantined batch {batch_code} at {at}")
         self.board_count[line_code] += 1
         number = self.board_count[line_code]
         line_short = _short(line_code)
@@ -317,7 +365,7 @@ class _Generator:
                 "line_code": line_code,
                 "product_code": self.p.product_code,
                 "recipe_id": recipe.id,
-                "material_batch_id": self.batch_ids[self.line_batch[line_code]],
+                "material_batch_id": self.batch_ids[batch_code],
                 "reflow_start_local": _local(at),
             },
         )
@@ -327,6 +375,7 @@ class _Generator:
             recipe.peak_setpoint_c,
             recipe.soak_setpoint_c,
             recipe.conveyor_speed_cm_min,
+            self._fan_loss(line_code, at),
         )
         board_id_text = str(board_id)
         messages = [
@@ -350,7 +399,7 @@ class _Generator:
 
         # QC follows the true peak of the profile, not the (possibly nulled) telemetry.
         peak = max(s.board_temp_c for s in samples)
-        self._push(at + QC_DELAY, P_QC, "qc", (board_id, board_code, peak))
+        self._push(at + QC_DELAY, P_QC, "qc", (board_id, board_code, peak, batch_code))
 
     def _inject_telemetry_faults(
         self, board_code: str, messages: list[dict[str, Any]]
@@ -376,30 +425,55 @@ class _Generator:
             ]
         return messages
 
-    def _qc(self, at: datetime, payload: tuple[uuid.UUID, str, float]) -> Iterator[Event]:
-        board_id, board_code, peak = payload
+    def _qc(self, at: datetime, payload: tuple[uuid.UUID, str, float, str]) -> Iterator[Event]:
+        """Failure follows the board's measured peak and the paste batch it used, never a
+        scenario flag. Same draws in the same order, so normal batches and boards in the healthy
+        temperature range give unchanged values."""
+        board_id, board_code, peak, batch_code = payload
+        void_shift, paste_p = self.batch_paste[batch_code]
         rng = random.Random(f"{self.seed}|qc|{board_code}")
         heat = min(1.0, max(0.0, (peak - HOT_ONSET_C) / (HOT_FULL_C - HOT_ONSET_C)))
+        cold = min(1.0, max(0.0, (COLD_ONSET_C - peak) / (COLD_ONSET_C - COLD_FULL_C)))
+        hot_p = BASE_FAIL_P + HOT_FAIL_P * heat
         draw = rng.random()
         if draw < BASE_FAIL_P:
             result, defect = "FAIL", rng.choice(DEFECTS_NORMAL)
-        elif draw < BASE_FAIL_P + HOT_FAIL_P * heat:
+        elif draw < hot_p:
             result, defect = "FAIL", rng.choice(DEFECTS_HOT)
+        elif draw < hot_p + paste_p:
+            result, defect = "FAIL", rng.choice(DEFECTS_PASTE)
+        elif draw < hot_p + paste_p + COLD_FAIL_P * cold:
+            result, defect = "FAIL", rng.choice(DEFECTS_COLD)
         else:
             result, defect = "PASS", None
-        void_pct = round(max(0.0, rng.gauss(VOID_MEAN_PCT, VOID_SIGMA_PCT)), 2)  # always drawn
+        void_mean = VOID_MEAN_PCT + void_shift
+        void_pct = round(max(0.0, rng.gauss(void_mean, VOID_SIGMA_PCT)), 2)  # always drawn
         code = f"QC-{board_code}-1"
-        yield Insert(
-            at,
-            "qc_inspection",
-            {
-                "id": row_id(self.seed, "qc_inspection", code),
-                "inspection_code": code,
-                "board_id": board_id,
-                "result": result,
-                "defect_code": defect,
-                "void_pct": None if self._null(code) else void_pct,
-                "inspected_at_local": _local(at),
-                "received_at_local": _local(at + QC_ENTRY_DELAY),
-            },
-        )
+        delay = self._late_delay(code)
+        row = {
+            "id": row_id(self.seed, "qc_inspection", code),
+            "inspection_code": code,
+            "board_id": board_id,
+            "result": result,
+            "defect_code": defect,
+            "void_pct": None if self._null(code) else void_pct,
+            "inspected_at_local": _local(at),
+            "received_at_local": _local(at + (delay or QC_ENTRY_DELAY)),
+        }
+        if delay is None:
+            yield Insert(at, "qc_inspection", row)
+        else:
+            # Inserted when it reaches the system, still with the original inspection time.
+            self._push(at + delay, P_QC, "qc_late", row)
+
+    def _late_delay(self, inspection_code: str) -> timedelta | None:
+        """The delay of a late QC record, or None if it is entered on time (its own generator)."""
+        if self.late_qc_p <= 0:
+            return None
+        rng = random.Random(f"{self.seed}|late|{inspection_code}")
+        if rng.random() >= self.late_qc_p:
+            return None
+        return timedelta(minutes=rng.randint(LATE_QC_MIN_DELAY_MIN, LATE_QC_MAX_DELAY_MIN))
+
+    def _qc_late(self, at: datetime, row: dict[str, Any]) -> Iterator[Event]:
+        yield Insert(at, "qc_inspection", row, late=True)

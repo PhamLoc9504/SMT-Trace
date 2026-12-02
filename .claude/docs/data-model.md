@@ -1,6 +1,6 @@
 # Data model
 
-Status: built through Phase 1 Step 8 (OLTP, Bronze, Silver, Gold incl. `mart_capability`). Rows marked Phase 2/3 are planned design; update this file when column lists change.
+Status: built through Phase 3 and the Power BI step (OLTP, Bronze, Silver, Gold incl. `mart_capability`, incremental facts, `mart_qc_completeness`, `mart_data_quality`, the dbt test run audit, `mart_incident`, `mart_incident_evidence` and the Power BI tables `bi_*`). Update this file when column lists change.
 
 ## Constraint policy
 
@@ -63,7 +63,9 @@ is_delete    BOOLEAN DEFAULT false
 - Lines (`SMT-02`, `SMT-03`) and the product (`PCB-X72`) have no OLTP table; they are referenced by code.
 - `recipe` holds one current row per line and product. A change updates it in place, increments `recipe_version` and sets `effective_at_utc`.
 - `mes_production` deliberately has no `recipe_version`; the warehouse resolves it by time.
-- `erp_material_batch.status`: `RELEASED`, `IN_USE`, `CONSUMED`, `QUARANTINED`.
+- `erp_material_batch.status`: `RELEASED`, `IN_USE`, `CONSUMED`, `QUARANTINED`. `QUARANTINED` is a QA hold (S2 on `full`, h62); a quarantined batch is never set `CONSUMED`, so its last SCD2 version in `dim_material_batch` stays `QUARANTINED`.
+- `maintenance_log.event_type`: `PREVENTIVE` (routine), `INSPECTION` (an alarm checked and reset, S3 h100) or `CORRECTIVE` (a repair, S3 h110). The value is free text in OLTP (`TEXT NOT NULL`, no check constraint).
+- `fct_board_reflow.mean_fan_rpm` (Step 5): the mean of the board's non-null `fan_rpm` samples, from `int_board_thermal_metrics` (`round(avg(fan_rpm::numeric), 1)`). The arithmetic is exact, so the incremental and full-rebuild rows stay identical. It is an equipment signal, not an SPC metric. Singular test `assert_fan_rpm_positive`.
 - `qc_inspection.result`: `PASS`, `FAIL`.
 - `received_at_local` is when the QC record reached the system; `maintenance_log.recorded_at_utc` is the simulated time of its latest write.
 
@@ -103,7 +105,11 @@ One table per lake source, named like the lake prefix: `mes_production`, `qc_ins
 4. Insert the manifest row. A concurrent second loader would hit its primary key and roll back.
 
 - A failed file returns `success=False` and stops the run; files loaded before it stay committed.
-- **Reprocess** a file by deleting its manifest row and running again. Step 2 makes the reload exact, with no duplicates.
+- **Reprocess** with the backfill command (`python -m smt_trace.backfill`, Phase 4). It calls `load_file(..., replace=True)`, which deletes the manifest row and the file's Bronze rows and writes them again in one transaction: exact, with no duplicates and a new `_loaded_at`. Deleting a manifest row by hand and rerunning the loader does the same for one file.
+- **Verified on `full`:**
+  - The S1 window was backfilled twice (42 files), then one DAG run followed.
+  - Bronze counts, the manifest and the md5 fingerprints of every Gold fact, mart and `bi_*` table (load-time columns excluded) are identical, and the incident ids are unchanged.
+  - That DAG run recomputed 485 boards.
 - Verified on the `smoke` lake: 99 files, `mes_production` 1440, `qc_inspection` 1440, `recipe` 4, `erp_material_batch` 13, `maintenance_log` 4, `telemetry` 237,600 rows (manifest sum 240,501); a rerun loads 0 files.
 
 ## Silver (schema `silver`)
@@ -144,14 +150,23 @@ Built (Step 6) in `dbt/models/silver/`, all materialized as tables:
 | `dim_date` | one row per date | deferred until something uses it |
 | `dim_recipe` (SCD2) | recipe per validity interval | built |
 | `dim_material_batch` (SCD2) | batch per validity interval (tracks `status`) | built |
-| `fct_board_reflow` | one board: metrics, recipe and batch version keys, `is_reliable` | built (full table) |
-| `fct_qc_inspection` | one inspection, with lateness in simulated minutes | built (full table) |
+| `fct_board_reflow` | one board: metrics, `mean_fan_rpm` (Step 5), recipe and batch version keys, `is_reliable` | built (incremental, Step 2) |
+| `fct_qc_inspection` | one inspection, with `lateness_min` (simulated) and `is_late` | built (incremental, Step 2) |
+| `mart_qc_completeness` | line, product, simulated reflow hour: boards reflowed and inspected, `completeness_pct` | built (Step 2, full table) |
 | `spc_limits` | line, product, metric (frozen, insert-only incremental) | built |
 | `spc_points` | board, metric, with rule flags | built |
 | `fct_maintenance_event` | one maintenance event (current state of `stg_maintenance_log`, so the dashboard reads Gold only) | built (Step 8) |
 | `mart_capability` | line, product, metric, recipe window (`window_seq`) | built (Step 8, full table) |
-| `mart_data_quality` | source and check | Phase 2 |
-| `mart_incident_evidence` | one evidence item | Phase 3 |
+| `mart_data_quality` | source and check: duplicates, nulls, unreliable boards, late QC, completeness, freshness | built (Step 3, full table) |
+| `mart_dbt_test_run` | one recorded `dbt build` / `dbt test` run (view over `audit.dbt_test_run`) | built (Step 3, view) |
+| `mart_incident` | one incident per line: detected from `spc_points` and QC, never from scenario files | built (Phase 3 Step 1, full table) |
+| `mart_incident_evidence` | one evidence item: incident × line of the product × metric or factor | built (Phase 3 Step 2, full table) |
+| `bi_spc_series` | board × metric (Power BI) | built (Power BI step, full table) |
+| `bi_timeline_hourly` | line × simulated reflow hour (Power BI) | built (Power BI step, full table) |
+| `bi_batch_qc_summary` | line × paste batch (Power BI) | built (Power BI step, full table) |
+| `bi_capability_windows` | line × metric × recipe window (Power BI) | built (Power BI step, full table) |
+| `bi_incident_evidence` | one evidence row with its incident (Power BI) | built (Power BI step, full table) |
+| `bi_data_quality_summary` | source × check, with the newest dbt run (Power BI) | built (Power BI step, full table) |
 
 Gold models carry both the `id` (joins) and the business code (display).
 
@@ -163,6 +178,56 @@ Gold models carry both the `id` (joins) and the business code (display).
 - Points: `board_metrics_long(fct_board_reflow)`, reliable boards only, as in SPC. The moving range restarts in each window.
 - Columns: `line_code, product_code, metric_name, window_seq, window_start_utc, window_end_utc, recipe_version_key, recipe_code, recipe_version, peak_setpoint_c, sample_n, mean, sigma, min_value, max_value, lsl, usl, unit, cp, cpu, cpl, cpk`. Formulas: [spc-and-evidence.md](spc-and-evidence.md#capability).
 - On `smoke` there are 3 windows (h0-12, h12-18, h18-open) × 2 lines × 4 metrics, so 24 rows.
+
+### Incidents (`mart_incident`, `mart_incident_evidence`)
+
+Built in Phase 3 from Gold only and rebuilt in full each run. Rules and thresholds: [spc-and-evidence.md](spc-and-evidence.md#incident-detection-phase-3).
+
+**`mart_incident`**: one row per detected incident and line.
+- Columns: `incident_id, line_code, product_code, window_start_utc, window_end_utc, triggers, signal_metrics, process_signal_n, quality_bins_n, status, _computed_at`.
+- `incident_id = INC-<line_code>-<yyyymmddHHMM of window_start_utc, UTC>`. It is a function of Gold facts only. The facts equal a full rebuild (`smoke_e2e`), so the id is the same after an incremental run or a full rebuild. It changes only when late data really moves a window start.
+- Tests:
+  - `unique` and `not_null` on `incident_id`;
+  - `accepted_values` on `triggers` (`process`, `quality`, `both`) and `status` (`open`, `closed`);
+  - `relationships` from `line_code` to `dim_line`;
+  - unit tests `incident_merges_signals_within_the_gap_and_splits_after` and `incident_qc_needs_two_flagged_bins_in_a_row`.
+
+**`mart_incident_evidence`**: long format, one row per incident × line of the incident's product × item.
+- Columns:
+  - `evidence_id, incident_id, line_code, scope, category, metric_name, unit`;
+  - `baseline_value, incident_value, delta, baseline_text, incident_text, baseline_n, incident_n`;
+  - `baseline_start_utc, baseline_end_utc, window_start_utc, window_end_utc, completeness_pct, _computed_at`.
+- The row catalogue is in [spc-and-evidence.md](spc-and-evidence.md#mart_incident_evidence).
+- `evidence_id = <incident_id>:<category>:<metric_name>:<line_code>`.
+- On `full` there are 114 rows for 4 incidents. Each incident has 12 metric rows per line, plus the factor rows near it.
+- Tests:
+  - `unique` and `not_null` on `evidence_id`, plus `unique_combination` on its 4 parts;
+  - `accepted_values` on `scope` and `category`;
+  - `relationships` from `incident_id` to `mart_incident` (a test, not a constraint);
+  - the singular test `assert_every_incident_has_evidence_for_every_line`: process, equipment and quality rows for every line in `spc_baseline` of the product.
+
+### Power BI tables (`bi_*`)
+
+Built in the Power BI step for Power BI Desktop (Import mode). They read Gold only, never ground truth, and are rebuilt in full each run. Connection and pages: [bi/README.md](../../bi/README.md).
+- **Tables, not views.** dbt-postgres swaps a rebuilt table in and drops the old one with `CASCADE`, which would drop any view built on it. A `bi_*` table is swapped atomically and keeps its last good copy when a run fails a test.
+- **Shape:** flat, with labels joined in (`line_name` from `dim_line`, `metric_label`, `recipe_label` such as `v2 · 252 °C`) and flags flattened into labels and severities.
+- **Codes only**, no UUID column.
+- **Times:** every `*_utc` is `timestamp without time zone` holding UTC (`at time zone 'UTC'`), so Power BI never shifts it. `sim_hour` = hours since the line's `spc_baseline` start. Macros are in `dbt/macros/bi.sql`.
+
+| Table | Grain (test) | Flattened extras |
+|---|---|---|
+| `bi_spc_series` | `board_code`, `metric_name` | CL/UCL/LCL, `mr_bar`, `mr_ucl = 3.267·mr_bar`, LSL/USL, rules as non-null booleans, `signal_rule` (`Rule 1`, `Rule 2-4`, `In control`, `No limits`), `signal_severity` 2/1/0 |
+| `bi_timeline_hourly` | `line_code`, `reflow_hour_utc` | boards, inspected, failed, `defect_pct`, `completeness_pct`, fan mean and min, recipe labels, batch codes, `has_quarantined_batch`, peak rule-1 n and signal %, maintenance codes and types, `has_maintenance` |
+| `bi_batch_qc_summary` | `line_code`, `batch_code` | boards, inspected, fails, `defect_pct`, paste defects, mean void, first and last use, `lines_using_batch`, `is_shared`, `current_status`, `is_quarantined` |
+| `bi_capability_windows` | `line_code`, `product_code`, `metric_name`, `window_seq` | `window_label`, `recipe_label`, `capability_band` (`< 1.00`, `1.00-1.33`, `≥ 1.33`, `n too small`) |
+| `bi_incident_evidence` | `evidence_id` | incident label, triggers, status, window; `category_label`, `row_type`, display texts, `minutes_to_onset`, `onset_timing` |
+| `bi_data_quality_summary` | `source`, `check_name` | `status` (`clean`, `issue`, `info`), newest recorded dbt run (the previous run while dbt builds it) |
+
+- Tests: the grain (`unique_combination`, or `unique` on `evidence_id`); `not_null` on keys and labels; `accepted_values` on every label column above; `relationships` from `line_code` to `dim_line`, and from `bi_incident_evidence.incident_id` to `mart_incident`. 66 data tests in all.
+- **Verified** (`smoke_e2e`, check `Power BI tables (gold.bi_*)`):
+  - no `uuid` or `timestamptz` column;
+  - row counts reconcile with `spc_points`, the board total, `mart_qc_completeness`, `mart_capability`, `mart_incident_evidence` and `mart_data_quality`;
+  - on `full`: 28,800 / 240 / 18 / 24 / 114 / 19 rows.
 
 ### SCD2 construction
 
@@ -184,12 +249,93 @@ valid_to_utc   = lead(business_time) over (partition by id order by lsn)
 
 ### Incremental and late data
 
-- Phase 1 may build facts as full tables.
-- Phase 2: facts are incremental (`delete+insert`). A run selects the boards touched by rows with `_loaded_at` newer than the target's watermark, then recomputes those boards completely.
-- The window is based on **load time**, so arbitrarily late records are still picked up.
-- Small marts are rebuilt in full.
-- `completeness_pct` = boards with a QC result / boards reflowed, for the window shown.
-- Lateness = `received_at` minus `inspected_at` (both simulated).
+Built in Phase 2 Step 2. `fct_board_reflow` and `fct_qc_inspection` are dbt `incremental` models: `incremental_strategy='delete+insert'`, a unique index on the key, `on_schema_change='fail'`.
+
+**Watermark.** `max(_loaded_at)` of the target table (`-infinity` when it is empty). A fact's `_loaded_at` is the latest Bronze load time of its inputs:
+- `greatest(MES, telemetry)` for a board;
+- `greatest(inspection, board MES)` for an inspection.
+
+The watermark is **load time**, not business time, so a record of any lateness is picked up.
+
+**Touched rows** are recomputed completely by the same query as a full build (delete by key, then insert):
+
+| Fact (key) | Touched when a Silver row newer than the watermark is |
+|---|---|
+| `fct_board_reflow` (`board_id`) | the board's MES row (`stg_mes_production`); its telemetry (`int_board_thermal_metrics`); a change in `stg_recipe_history` or `stg_erp_material_batch_history` for the board's recipe or batch with business time ≤ the board's reflow start, because it can move the board's SCD2 version |
+| `fct_qc_inspection` (`inspection_id`) | the inspection itself; its board's MES row (fills `line_code` when QC landed before MES) |
+
+- **Deletes.** A post-hook removes fact rows whose key has left current state (soft delete), because `delete+insert` only replaces keys that are in the new batch.
+- **Why the watermark is safe.**
+  - The loader writes one file per transaction, one file after another, and the DAG runs dbt only after the loader finishes. Every new Bronze row therefore has a `_loaded_at` above everything the previous run saw.
+  - A watermark that is too low only causes recomputation. That happens when the last load was a dimension change, which does not raise a fact's `_loaded_at`.
+  - A manual loader run during `dbt build` breaks this, which is why the DAG must be paused first.
+- **Proof.**
+  - dbt unit tests `fct_qc_inspection_incr_late_rows` and `fct_board_reflow_incr_late_recipe_change`;
+  - `smoke_e2e.py` check `incremental = full rebuild`: `EXCEPT ALL` both ways against the compiled `--full-refresh` SQL returns 0 rows.
+- **Small marts are rebuilt in full:** `spc_points`, `mart_capability`, `mart_qc_completeness`, `mart_incident`, `mart_incident_evidence`, the `bi_*` tables. `spc_limits` stays frozen (insert-only).
+- **Lateness** = `received_at_utc - inspected_at_utc` in simulated minutes (`lateness_min`). `is_late` = `lateness_min > var('late_qc_threshold_min')`, which is 60 (proposed). On-time records arrive after 1 minute, injected late ones after 2-12 hours.
+
+**`completeness_pct`** (`gold.mart_qc_completeness`)
+- Grain: one row per `line_code`, `product_code` and `reflow_hour_utc`, the simulated UTC hour of the boards' reflow start. Only hours with boards appear, so the denominator is never 0.
+- Formula: `completeness_pct = round(100 * boards_inspected / boards_reflowed, 2)`.
+  - `boards_reflowed`: current boards in `fct_board_reflow`.
+  - `boards_inspected`: those with at least one current inspection in `fct_qc_inspection`. A board counts once, however many inspections it has.
+- Also: `boards_inspected_late` (a late inspection) and `boards_failed` (a FAIL result).
+- **A window** (the dashboard hover, an incident window) is `100 * Σ boards_inspected / Σ boards_reflowed`, never an average of hourly percentages.
+
+Edge cases:
+- **The newest 15 simulated minutes** have no QC yet by design (inspection follows reflow), so the newest hour reads below 100 % while data is streaming.
+- **Held or not-yet-arrived late records** lower the value until they land. With them held, `smoke` has 1371/1440 boards inspected (95.21 %) and `full` 6852/7200 (95.17 %).
+- **Soft-deleted** boards and inspections are excluded, because both facts hold current state only.
+- **A QC row whose board is unknown** is not counted. The relationships test on `fct_qc_inspection.board_id` reports it.
+
+### Data quality (`mart_data_quality`)
+
+Built in Phase 2 Step 3, from Bronze, Silver and Gold only (never ground truth), rebuilt in full each run.
+- Grain: one row per `source` (the 6 lake sources) and `check_name`, 19 rows.
+- Columns: `source, check_name, check_description, observed_n, total_n, pct, last_business_utc, last_loaded_at`, where `pct = round(100 * observed_n / total_n, 2)`.
+- `observed_n` counts rows with the issue. Two checks differ: `completeness` counts boards inspected, and `freshness` has no count.
+
+| Check | Sources | observed_n / total_n |
+|---|---|---|
+| `duplicate_rows` | all 6 | Bronze rows − distinct Silver rows (`stg_telemetry` samples, `stg_<t>_history` changes) / Bronze rows. Both producer duplicates and sink redeliveries |
+| `freshness` | all 6 | – / Bronze rows. `last_loaded_at` = newest Bronze `_loaded_at` (wall clock). `last_business_utc` = newest business time in Silver (simulated): the lake partition column, so `received_at_utc` for QC |
+| `null_board_temp_c`, `null_fan_rpm` | telemetry | null samples / samples |
+| `unreliable_boards` | mes_production | `not is_reliable` / boards in `fct_board_reflow` |
+| `null_void_pct`, `late_records` | qc_inspection | null `void_pct` / `is_late` of current inspections |
+| `completeness` | qc_inspection | Σ `boards_inspected` / Σ `boards_reflowed` of `mart_qc_completeness` |
+| `null_supplier` | erp_material_batch | null supplier / current batches |
+
+- **Freshness age** (`now() - last_loaded_at`) is computed at query time by `services.gold.fetch_data_quality`, so a stalled pipeline shows a growing age even though the mart is not rebuilt.
+- **Verified** on `smoke` and `full`: every count equals `ground_truth.yaml` (`smoke_e2e.py`, check `data quality mart`).
+  - `full`: 23,913 telemetry duplicates (1.97 % of Bronze), nulls 12,075 / 11,841 / 66 / 0, 348 late, completeness 7200/7200, 0 unreliable boards.
+
+### dbt test run audit (`audit.dbt_test_run`, `mart_dbt_test_run`)
+
+Built in Phase 2 Step 3 with dbt hooks (`dbt/macros/dbt_test_audit.sql`). No model owns the table.
+
+**Hooks**
+- `on-run-start` (`create_dbt_test_audit`, for `build`, `run`, `test`): `create schema if not exists audit` and `create table if not exists audit.dbt_test_run`.
+- `on-run-end` (`record_dbt_test_run(results)`, for `build` and `test` only): inserts one row per run.
+- `compile` and `docs generate` record nothing, so `smoke_e2e`'s compile and the docs build leave no rows.
+- The hook runs even when nodes fail, so red runs are recorded (proved by a deliberately failing unique test: `status fail`, `failed_tests {"fail: unique_dim_line_line_code (1)"}`).
+
+| Column | Meaning |
+|---|---|
+| `invocation_id` (PK) | dbt's run id |
+| `dag_run_id` | `AIRFLOW_CTX_DAG_RUN_ID` (BashOperator exports it); null outside Airflow |
+| `command` | `build` or `test` |
+| `started_at`, `finished_at` | wall clock: `run_started_at` and the insert time |
+| `status` | `fail` if a test failed or errored or any other node errored; `warn` if a test warned; else `pass` |
+| `tests_total`, `tests_pass`, `tests_warn`, `tests_fail`, `tests_error`, `tests_skipped` | data and unit tests by status |
+| `nodes_error` | models, seeds and other non-test nodes in error |
+| `failed_tests` | `text[]` of `"<status>: <name> (<failing rows>)"` for each test that did not pass |
+
+- **Text values are SQL-quoted in the macro.** They come only from dbt node names and the Airflow run id.
+- **No retention:** about 288 rows a day at a 5-minute schedule.
+- **`gold.mart_dbt_test_run`** is a view over it, with `elapsed_s` added, so the dashboard reads Gold only. A run's own row appears once that run ends.
+- **Tests:** `unique` and `not_null` on `invocation_id`, `accepted_values` on `status`.
+- A full `dbt build` currently records 283 tests (269 data, 14 unit).
 
 ### Seeds
 
@@ -197,13 +343,13 @@ In `dbt/seeds/`, loaded into `gold`: `dim_line`, `dim_product`, `spec_limits` (p
 
 ## Integrity checks
 
-- dbt tests (`dbt build` runs 185 nodes: seeds, models, data tests, 9 unit tests; Step 8 added `mart_capability`, `fct_maintenance_event`, their key and relationship tests, 2 capability unit tests and the singular test `assert_capability_cpk_not_above_cp`): `not_null` and `unique` on keys and business codes, `relationships` for every logical reference (telemetry → MES is the singular test `assert_telemetry_has_mes_board`, scoped to the MES complete-through watermark, because while streaming telemetry can land before its MES row), accepted values for statuses, results, `op` and metric names, SCD2 overlap and single current version, dedup effectiveness (`unique_combination` on `id`, `_source_lsn`), no hard-delete events. Custom generic tests live in `dbt/tests/generic/`; no dbt packages are used.
-- **Schema check** (`scripts/check_schema.py`, `smt_trace.common.schema_check`): fails **only** if a `FOREIGN KEY` exists in a project schema (OLTP `public`; DWH `bronze`, `silver`, `gold`). Airflow's metadata database is not checked.
+- dbt tests (`dbt build` runs 321 nodes: 4 seeds, 32 models (3 incremental, 28 tables, 1 view), 269 data tests, 14 unit tests, 2 project hooks; the Power BI step added the 6 `bi_*` tables and their 66 tests; Phase 3 added `mart_incident`, `mart_incident_evidence`, their key, value and relationship tests, 2 incident unit tests and the singular test `assert_every_incident_has_evidence_for_every_line`; Step 8 added `mart_capability`, `fct_maintenance_event`, their key and relationship tests, 2 capability unit tests and the singular test `assert_capability_cpk_not_above_cp`; Phase 2 Step 2 added `mart_qc_completeness`, `is_late` and 3 unit tests: two incremental, one completeness; Step 3 added `mart_data_quality`, `mart_dbt_test_run` and their tests): `not_null` and `unique` on keys and business codes, `relationships` for every logical reference (telemetry → MES is the singular test `assert_telemetry_has_mes_board`, scoped to the MES complete-through watermark, because while streaming telemetry can land before its MES row), accepted values for statuses, results, `op` and metric names, SCD2 overlap and single current version, dedup effectiveness (`unique_combination` on `id`, `_source_lsn`), no hard-delete events. Custom generic tests live in `dbt/tests/generic/`; no dbt packages are used.
+- **Schema check** (`scripts/check_schema.py`, `smt_trace.common.schema_check`): fails **only** if a `FOREIGN KEY` exists in a project schema (OLTP `public`; DWH `bronze`, `silver`, `gold`, `audit`). Airflow's metadata database is not checked.
 
 ```sql
 select conrelid::regclass, conname
 from pg_constraint
 where contype = 'f'
-  and connamespace::regnamespace::text in ('public', 'bronze', 'silver', 'gold');
+  and connamespace::regnamespace::text in ('public', 'bronze', 'silver', 'gold', 'audit');
 -- must return no rows
 ```

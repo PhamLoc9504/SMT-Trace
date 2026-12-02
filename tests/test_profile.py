@@ -45,3 +45,23 @@ def test_higher_peak_setpoint_raises_peak_and_tal():
 
     assert max(s.board_temp_c for s in hot) - max(s.board_temp_c for s in normal) > 5
     assert tal(hot) - tal(normal) >= 8
+
+
+def test_healthy_fan_gives_exactly_the_default_profile():
+    assert board_profile(random.Random(3), 245, 190, 80, 0.0) == board_profile(
+        random.Random(3), 245, 190, 80
+    )
+
+
+def test_worn_fan_lowers_fan_speed_and_peak():
+    healthy = [board_profile(random.Random(s), 245, 190, 80) for s in range(30)]
+    worn = [board_profile(random.Random(s), 245, 190, 80, 0.2) for s in range(30)]
+
+    def mean_peak(boards):
+        return sum(max(x.board_temp_c for x in b) for b in boards) / len(boards)
+
+    def mean_fan(boards):
+        return sum(x.fan_rpm for b in boards for x in b) / sum(len(b) for b in boards)
+
+    assert mean_peak(healthy) - mean_peak(worn) > 6
+    assert mean_fan(worn) < 0.85 * mean_fan(healthy)

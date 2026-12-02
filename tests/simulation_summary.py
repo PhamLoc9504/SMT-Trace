@@ -21,6 +21,9 @@ class Board:
     tal_s: float = 0.0
     samples: int = 0
     result: str | None = None
+    defect_code: str | None = None
+    void_pct: float | None = None
+    fan_rpm: float | None = None  # mean of the non-null samples
 
 
 @dataclass
@@ -62,7 +65,9 @@ def summarize(preset: Preset) -> Summary:
                     row["line_code"], hour, row["recipe_id"], row["material_batch_id"]
                 )
             elif event.table == "qc_inspection":
-                summary.boards[row["board_id"]].result = row["result"]
+                board = summary.boards[row["board_id"]]
+                board.result, board.defect_code = row["result"], row["defect_code"]
+                board.void_pct = None if row["void_pct"] is None else float(row["void_pct"])
                 summary.nulls["void_pct"] += row["void_pct"] is None
             elif event.table == "erp_material_batch":
                 summary.nulls["supplier"] += row["supplier"] is None
@@ -88,6 +93,8 @@ def summarize(preset: Preset) -> Summary:
             board = summary.boards[board_id]
             board.peak_c, board.tal_s = _peak_and_tal(messages)
             board.samples = len(messages)
+            fans = [m["fan_rpm"] for m in messages if m["fan_rpm"] is not None]
+            board.fan_rpm = sum(fans) / len(fans) if fans else None
             summary.telemetry_count += len(messages)
             for seq, m in enumerate(messages, 1):
                 summary.event_ids.add(m["event_id"])
@@ -135,6 +142,7 @@ def count_faults(preset: Preset) -> dict[str, int]:
                 counts["null_fan_rpm"] += m["fan_rpm"] is None
         elif isinstance(event, Insert) and event.table == "qc_inspection":
             counts["null_void_pct"] += event.row["void_pct"] is None
+            counts["late_qc"] += event.late
         elif isinstance(event, Insert) and event.table == "erp_material_batch":
             counts["null_supplier"] += event.row["supplier"] is None
     keys = (
@@ -143,5 +151,6 @@ def count_faults(preset: Preset) -> dict[str, int]:
         "null_fan_rpm",
         "null_void_pct",
         "null_supplier",
+        "late_qc",
     )
     return {key: counts[key] for key in keys}

@@ -20,3 +20,15 @@ def smoke_summary():
 def full_s1_summary():
     """The full preset cut after its S1 window, to keep the test run short."""
     return summarize(dataclasses.replace(load_preset("full"), duration_h=44))
+
+
+@pytest.fixture(scope="session")
+def full_s2_summary():
+    """The full preset cut after its S2 window and the batch switch that ends it."""
+    return summarize(dataclasses.replace(load_preset("full"), duration_h=66))
+
+
+@pytest.fixture(scope="session")
+def full_s3_summary():
+    """The full preset cut 4 hours after its S3 repair."""
+    return summarize(dataclasses.replace(load_preset("full"), duration_h=114))

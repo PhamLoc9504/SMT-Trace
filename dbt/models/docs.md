@@ -16,7 +16,7 @@ product `PCB-X72` with SAC305 solder paste.
 
 - **Bronze** (`bronze`): one table per lake source, one row per Kafka message, unparsed.
 - **Silver** (`silver`): `stg_<table>_history` keeps every distinct CDC change; `stg_<table>` is the current state; `stg_telemetry` is one row per sample; `int_board_thermal_metrics` is one row per board.
-- **Gold** (`gold`): `dim_recipe` and `dim_material_batch` (SCD2), `fct_board_reflow`, `fct_qc_inspection`, `fct_maintenance_event`, `spc_limits`, `spc_points`, `mart_capability` (Cp/Cpk per line, metric and recipe window), plus seeds `dim_line`, `dim_product`, `spec_limits`, `spc_baseline`.
+- **Gold** (`gold`): `dim_recipe` and `dim_material_batch` (SCD2), `fct_board_reflow`, `fct_qc_inspection`, `fct_maintenance_event`, `spc_limits`, `spc_points`, `mart_capability` (Cp/Cpk per line, metric and recipe window), `mart_qc_completeness`, `mart_data_quality`, `mart_dbt_test_run`, `mart_incident` (incidents detected from SPC rule clusters and a QC p-chart) and `mart_incident_evidence` (baseline vs incident per line, the only rows the report may cite), the Power BI tables `bi_*` (flat, labelled, UTC timestamps without time zone, codes only), plus seeds `dim_line`, `dim_product`, `spec_limits`, `spc_baseline`.
 
 ## Rules worth knowing
 
@@ -241,6 +241,10 @@ Seconds from first reaching 150 °C to first reaching 200 °C.
 
 {% docs col_ramp_rate_c_per_s %}
 Steepest heating rate: maximum of (T(t+10 s) - T(t)) / 10 with both samples at or before the peak, in °C/s.
+{% enddocs %}
+
+{% docs col_mean_fan_rpm %}
+Mean oven fan speed over the board's non-null `fan_rpm` samples, in rpm (1 decimal). An equipment signal, not an SPC metric; null without fan samples.
 {% enddocs %}
 
 

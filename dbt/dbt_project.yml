@@ -11,6 +11,32 @@ macro-paths: ["macros"]
 vars:
   # Fewest points for a reported Cp/Cpk (proposed). Unit tests lower it.
   capability_min_n: 25
+  # A QC record received more than this many simulated minutes after the inspection is late
+  # (proposed; on-time records arrive after 1 minute, injected late ones after 2-12 hours).
+  late_qc_threshold_min: 60
+  # Incident detection (mart_incident; tuned on smoke and full, spc-and-evidence.md, proposed).
+  # Process trigger: within this many simulated minutes on one line and metric, at least
+  # incident_rule_1_min rule-1 points or incident_trend_min points with rule 2 or 3.
+  incident_signal_window_min: 30
+  incident_rule_1_min: 3
+  incident_trend_min: 8
+  # Quality trigger: QC fail rate per line in bins of this many reflow hours (bins of at least
+  # incident_qc_bin_min_n inspected boards), above the p-chart limit this many bins in a row.
+  incident_qc_bin_h: 2
+  incident_qc_bin_min_n: 20
+  incident_qc_bins_in_row: 2
+  # Signals of one line merge until a gap longer than this; an incident is closed once the line
+  # has boards this long after its end.
+  incident_close_gap_min: 120
+  # Evidence: recipe, batch and maintenance changes this long before the incident start count.
+  incident_factor_lookback_min: 240
+
+# dbt test run audit (macros/dbt_test_audit.sql): one row per `dbt build` / `dbt test` in
+# audit.dbt_test_run, read through the Gold view mart_dbt_test_run.
+on-run-start:
+  - "{{ create_dbt_test_audit() }}"
+on-run-end:
+  - "{{ record_dbt_test_run(results) }}"
 
 flags:
   send_anonymous_usage_stats: false
