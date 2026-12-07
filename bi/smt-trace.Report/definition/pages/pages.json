@@ -1,10 +1,10 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/pagesMetadata/1.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/pagesMetadata/1.1.0/schema.json",
   "pageOrder": [
     "page_spc",
     "page_root",
     "page_capability",
     "page_evidence"
   ],
-  "activePageName": "page_spc"
+  "activePageName": "page_evidence"
 }

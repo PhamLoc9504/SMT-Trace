@@ -27,6 +27,8 @@ has not been opened in Power BI Desktop by its author, so expect to fix small th
 3. Home → Refresh. Enter the database credentials (user `dwh`, password from `.env`) and choose an
    unencrypted connection when asked.
 4. Pick one line and one metric in the slicers before a screenshot (page 1 averages over the selected rows).
+   Each page has a dark left rail with page navigation buttons (Ctrl + click in Desktop) and its slicers, a KPI strip on
+   top, and white cards in a grid below (layout in build-guide.md, section 6).
 5. File → Save as `bi/smt-trace.pbix` if you want a single file.
 
 ## Connect

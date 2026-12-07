@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "4cffec55321b5e9391bf",
   "position": {
-    "x": 432,
-    "y": 80,
-    "z": 3,
-    "height": 56,
-    "width": 832
+    "x": 12,
+    "y": 560,
+    "z": 17000,
+    "height": 148,
+    "width": 184
   },
   "visual": {
     "visualType": "textbox",
@@ -20,8 +20,8 @@
                   {
                     "value": "SMT-02 blue, SMT-03 orange. Batch table: QUARANTINED status amber, shared batches gray. Sum counts, never average hourly percentages.",
                     "textStyle": {
-                      "fontSize": "10pt",
-                      "color": "#475569"
+                      "fontSize": "8pt",
+                      "color": "#CBD5E1"
                     }
                   }
                 ]
@@ -38,7 +38,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             },
@@ -69,7 +69,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             },
@@ -94,7 +94,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }

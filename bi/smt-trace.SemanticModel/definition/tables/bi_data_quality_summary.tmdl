@@ -1,75 +1,90 @@
 table bi_data_quality_summary
+	lineageTag: dded7427-c399-42e2-a39a-c52c047218c6
 
 	column source
 		dataType: string
+		lineageTag: a4abefba-d0da-46c9-81d1-1ec674c5c766
 		summarizeBy: none
 		sourceColumn: source
 
 	column check_name
 		dataType: string
+		lineageTag: 62313368-c2bb-4f0a-a7aa-cc76b946b25e
 		summarizeBy: none
 		sourceColumn: check_name
 
 	column check_description
 		dataType: string
+		lineageTag: 355b59e6-61a5-49ed-b2e6-90a20f41e26a
 		summarizeBy: none
 		sourceColumn: check_description
 
 	column status
 		dataType: string
+		lineageTag: abd1ee3d-5d15-4065-adbd-d45f7b397e97
 		summarizeBy: none
 		sourceColumn: status
 
 	column latest_dbt_status
 		dataType: string
+		lineageTag: e2efe448-3c2f-4603-8891-00042510ec6c
 		summarizeBy: none
 		sourceColumn: latest_dbt_status
 
 	column latest_dbt_dag_run_id
 		dataType: string
+		lineageTag: 6c42316e-138a-4977-a7a2-b7463eaf08d2
 		summarizeBy: none
 		sourceColumn: latest_dbt_dag_run_id
 
 	column observed_n
 		dataType: int64
+		lineageTag: 0b3b8695-ea34-4426-a209-e259e36495f4
 		summarizeBy: none
 		sourceColumn: observed_n
 
 	column total_n
 		dataType: int64
+		lineageTag: 97625cc1-23d3-4f2f-b55a-be0948d9dfe0
 		summarizeBy: none
 		sourceColumn: total_n
 
 	column latest_dbt_tests_total
 		dataType: int64
+		lineageTag: a0b69d8d-7afd-4c38-a408-88ffa7770833
 		summarizeBy: none
 		sourceColumn: latest_dbt_tests_total
 
 	column latest_dbt_tests_failed
 		dataType: int64
+		lineageTag: 77c16c57-851b-46e7-9537-3549e73fed3f
 		summarizeBy: none
 		sourceColumn: latest_dbt_tests_failed
 
 	column pct
 		dataType: double
+		lineageTag: c622cb9d-013d-43c2-9d7d-61b320632e3e
 		summarizeBy: none
 		sourceColumn: pct
 
 	column last_business_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: a2a4f8ea-c6b7-4303-a60f-16d4c47c3ddb
 		summarizeBy: none
 		sourceColumn: last_business_utc
 
 	column last_loaded_at_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: 02608d71-f600-42b0-bcff-3040c8d68e54
 		summarizeBy: none
 		sourceColumn: last_loaded_at_utc
 
 	column latest_dbt_finished_at_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: 24fee47d-7a47-4370-8262-165dc183daab
 		summarizeBy: none
 		sourceColumn: latest_dbt_finished_at_utc
 
@@ -85,3 +100,4 @@ table bi_data_quality_summary
 					Typed
 
 	annotation PBI_ResultType = Table
+

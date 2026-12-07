@@ -2,6 +2,13 @@ model Model
 	culture: en-US
 	defaultPowerBIDataSourceVersion: powerBI_V3
 	sourceQueryCulture: en-US
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation PBI_QueryOrder = ["dim_line","bi_spc_series","bi_timeline_hourly","bi_batch_qc_summary","bi_capability_windows","bi_incident_evidence","bi_data_quality_summary","_Measures"]
+
+annotation PBI_ProTooling = ["DevMode"]
 
 ref table dim_line
 ref table bi_spc_series
@@ -11,3 +18,4 @@ ref table bi_capability_windows
 ref table bi_incident_evidence
 ref table bi_data_quality_summary
 ref table _Measures
+

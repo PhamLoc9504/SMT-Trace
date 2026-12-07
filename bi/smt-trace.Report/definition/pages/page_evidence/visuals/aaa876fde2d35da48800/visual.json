@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "aaa876fde2d35da48800",
   "position": {
-    "x": 792,
-    "y": 236,
-    "z": 8,
-    "height": 276,
-    "width": 472
+    "x": 752,
+    "y": 160,
+    "z": 6000,
+    "height": 296,
+    "width": 512
   },
   "visual": {
     "visualType": "tableEx",
@@ -97,11 +97,9 @@
             },
             "direction": "Ascending"
           }
-        ],
-        "isDefaultSort": false
+        ]
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "values": [
         {
@@ -276,7 +274,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -328,7 +326,8 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
   },
   "filterConfig": {
     "filters": [
@@ -383,7 +382,78 @@
               }
             }
           ]
-        }
+        },
+        "howCreated": "User"
+      },
+      {
+        "name": "e221dc68acc9f3012c4d",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "bi_incident_evidence"
+              }
+            },
+            "Property": "category_label"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "a6f5066778245afbd738",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "bi_incident_evidence"
+              }
+            },
+            "Property": "line_code"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "e47052ecb022a1042e0d",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "bi_incident_evidence"
+              }
+            },
+            "Property": "incident_text"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "da0e8ba5e976f9ec7cd7",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "bi_incident_evidence"
+              }
+            },
+            "Property": "minutes_to_onset"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "995385479bd789375acc",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "bi_incident_evidence"
+              }
+            },
+            "Property": "onset_timing"
+          }
+        },
+        "type": "Categorical"
       }
     ]
   }

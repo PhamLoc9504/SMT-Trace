@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "3a1e9bf1df7d5614a86a",
   "position": {
-    "x": 16,
-    "y": 476,
-    "z": 10,
-    "height": 228,
-    "width": 616
+    "x": 224,
+    "y": 388,
+    "z": 6000,
+    "height": 156,
+    "width": 512
   },
   "visual": {
     "visualType": "lineChart",
@@ -48,7 +48,8 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.moving_range)"
+              "queryRef": "Avg(bi_spc_series.moving_range)",
+              "displayName": "Moving range"
             },
             {
               "field": {
@@ -66,7 +67,8 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.mr_bar)"
+              "queryRef": "Avg(bi_spc_series.mr_bar)",
+              "displayName": "Mean MR"
             },
             {
               "field": {
@@ -84,30 +86,13 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.mr_ucl)"
-            }
-          ]
-        },
-        "Series": {
-          "projections": [
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "bi_spc_series"
-                    }
-                  },
-                  "Property": "line_code"
-                }
-              },
-              "queryRef": "bi_spc_series.line_code"
+              "queryRef": "Avg(bi_spc_series.mr_ucl)",
+              "displayName": "MR UCL"
             }
           ]
         }
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "dataPoint": [
         {
@@ -125,30 +110,7 @@
             }
           },
           "selector": {
-            "data": [
-              {
-                "scopeId": {
-                  "Comparison": {
-                    "ComparisonKind": 0,
-                    "Left": {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Entity": "bi_spc_series"
-                          }
-                        },
-                        "Property": "line_code"
-                      }
-                    },
-                    "Right": {
-                      "Literal": {
-                        "Value": "'SMT-02'"
-                      }
-                    }
-                  }
-                }
-              }
-            ]
+            "metadata": "Avg(bi_spc_series.moving_range)"
           }
         },
         {
@@ -158,7 +120,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#EA580C'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }
@@ -166,34 +128,85 @@
             }
           },
           "selector": {
-            "data": [
-              {
-                "scopeId": {
-                  "Comparison": {
-                    "ComparisonKind": 0,
-                    "Left": {
-                      "Column": {
-                        "Expression": {
-                          "SourceRef": {
-                            "Entity": "bi_spc_series"
-                          }
-                        },
-                        "Property": "line_code"
-                      }
-                    },
-                    "Right": {
-                      "Literal": {
-                        "Value": "'SMT-03'"
-                      }
+            "metadata": "Avg(bi_spc_series.mr_bar)"
+          }
+        },
+        {
+          "properties": {
+            "fill": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#475569'"
                     }
                   }
                 }
               }
-            ]
+            }
+          },
+          "selector": {
+            "metadata": "Avg(bi_spc_series.mr_ucl)"
           }
         }
       ],
       "lineStyles": [
+        {
+          "properties": {
+            "lineStyle": {
+              "expr": {
+                "Literal": {
+                  "Value": "'solid'"
+                }
+              }
+            },
+            "strokeWidth": {
+              "expr": {
+                "Literal": {
+                  "Value": "1.5D"
+                }
+              }
+            },
+            "showMarker": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Avg(bi_spc_series.moving_range)"
+          }
+        },
+        {
+          "properties": {
+            "lineStyle": {
+              "expr": {
+                "Literal": {
+                  "Value": "'solid'"
+                }
+              }
+            },
+            "strokeWidth": {
+              "expr": {
+                "Literal": {
+                  "Value": "1.5D"
+                }
+              }
+            },
+            "showMarker": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "Avg(bi_spc_series.mr_bar)"
+          }
+        },
         {
           "properties": {
             "lineStyle": {
@@ -220,6 +233,44 @@
           },
           "selector": {
             "metadata": "Avg(bi_spc_series.mr_ucl)"
+          }
+        }
+      ],
+      "legend": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "position": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Top'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "8D"
+                }
+              }
+            },
+            "labelColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#475569'"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       ]
@@ -287,7 +338,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -307,7 +358,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Moving range chart (MR, mean MR, MR upper limit)'"
+                  "Value": "'SMT-02 · moving range (MR, mean MR, MR UCL dashed)'"
                 }
               }
             },
@@ -339,6 +390,64 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "75ac66cf578345ffc6d3",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "bi_spc_series"
+              }
+            },
+            "Property": "line_code"
+          }
+        },
+        "type": "Categorical",
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "a",
+              "Entity": "bi_spc_series",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "In": {
+                  "Expressions": [
+                    {
+                      "Column": {
+                        "Expression": {
+                          "SourceRef": {
+                            "Source": "a"
+                          }
+                        },
+                        "Property": "line_code"
+                      }
+                    }
+                  ],
+                  "Values": [
+                    [
+                      {
+                        "Literal": {
+                          "Value": "'SMT-02'"
+                        }
+                      }
+                    ]
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 }

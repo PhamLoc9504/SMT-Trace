@@ -1,108 +1,130 @@
 table bi_timeline_hourly
+	lineageTag: 8b6e1c2e-7a72-4318-9f68-9a3a5c94ded1
 
 	column line_code
 		dataType: string
+		lineageTag: 962964a2-0420-4e8e-908f-e5cff1423e5f
 		summarizeBy: none
 		sourceColumn: line_code
 
 	column line_name
 		dataType: string
+		lineageTag: 533cb217-39bf-4b57-b25a-fb6d2488edc9
 		summarizeBy: none
 		sourceColumn: line_name
 
 	column product_code
 		dataType: string
+		lineageTag: 9566af7f-e8a8-457e-a9a9-de48ff30dd15
 		summarizeBy: none
 		sourceColumn: product_code
 
 	column recipe_labels
 		dataType: string
+		lineageTag: 20cc10f4-75a6-4be2-953c-fc1d2eee8f71
 		summarizeBy: none
 		sourceColumn: recipe_labels
 
 	column batch_codes
 		dataType: string
+		lineageTag: e3d93fbc-8cc5-4cac-9241-e5cc303dea6a
 		summarizeBy: none
 		sourceColumn: batch_codes
 
 	column maintenance_codes
 		dataType: string
+		lineageTag: d7312aa0-7b19-4efb-bb3b-2040ec259aff
 		summarizeBy: none
 		sourceColumn: maintenance_codes
 
 	column maintenance_types
 		dataType: string
+		lineageTag: be663ba6-e722-4619-bbf3-937c0704b944
 		summarizeBy: none
 		sourceColumn: maintenance_types
 
 	column reflow_hour_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: aa0d1e82-0665-42b3-8d7e-a1a56fd92c37
 		summarizeBy: none
 		sourceColumn: reflow_hour_utc
 
 	column sim_hour
 		dataType: double
+		lineageTag: 6d5b666d-9246-4232-b0b9-4525a48f423d
 		summarizeBy: none
 		sourceColumn: sim_hour
 
 	column defect_pct
 		dataType: double
+		lineageTag: d3b0e331-de6b-43a2-a877-a2f44693ac78
 		summarizeBy: none
 		sourceColumn: defect_pct
 
 	column completeness_pct
 		dataType: double
+		lineageTag: 53d02a0e-8cfd-4182-bc44-89b3ef3607b2
 		summarizeBy: none
 		sourceColumn: completeness_pct
 
 	column mean_fan_rpm
 		dataType: double
+		lineageTag: 96fe0ec0-0c5b-481e-8e6e-e01b9171d394
 		summarizeBy: none
 		sourceColumn: mean_fan_rpm
 
 	column min_fan_rpm
 		dataType: double
+		lineageTag: 164b2e04-9a32-41d2-9f02-aa23d2fefa30
 		summarizeBy: none
 		sourceColumn: min_fan_rpm
 
 	column peak_signal_pct
 		dataType: double
+		lineageTag: 1f12f954-00ef-4330-8069-604dd176c619
 		summarizeBy: none
 		sourceColumn: peak_signal_pct
 
 	column boards
 		dataType: int64
+		lineageTag: c41961a9-4497-4491-a836-d5ee4dcbe045
 		summarizeBy: none
 		sourceColumn: boards
 
 	column boards_inspected
 		dataType: int64
+		lineageTag: 5a7f8d70-197e-42ad-b9ee-9d7d5b572e47
 		summarizeBy: none
 		sourceColumn: boards_inspected
 
 	column boards_failed
 		dataType: int64
+		lineageTag: c2eda3b0-cb1d-4d93-b66e-7208bc0ccbd1
 		summarizeBy: none
 		sourceColumn: boards_failed
 
 	column recipe_version
 		dataType: int64
+		lineageTag: 3fda25e8-5f43-41f7-bfa7-c0e731ebe6af
 		summarizeBy: none
 		sourceColumn: recipe_version
 
 	column peak_rule_1_n
 		dataType: int64
+		lineageTag: 21cfb747-3fa9-46ff-843d-557fa8175670
 		summarizeBy: none
 		sourceColumn: peak_rule_1_n
 
 	column has_quarantined_batch
 		dataType: boolean
+		lineageTag: c5ceab00-05ca-4b7e-a12f-a7ac8a05095c
 		summarizeBy: none
 		sourceColumn: has_quarantined_batch
 
 	column has_maintenance
 		dataType: boolean
+		lineageTag: 2769b336-0407-4d73-89d7-df3bcfd70a26
 		summarizeBy: none
 		sourceColumn: has_maintenance
 
@@ -118,3 +140,4 @@ table bi_timeline_hourly
 					Typed
 
 	annotation PBI_ResultType = Table
+

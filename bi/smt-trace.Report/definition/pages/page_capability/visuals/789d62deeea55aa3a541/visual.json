@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "789d62deeea55aa3a541",
   "position": {
-    "x": 848,
-    "y": 80,
-    "z": 4,
-    "height": 56,
-    "width": 416
+    "x": 12,
+    "y": 560,
+    "z": 16000,
+    "height": 148,
+    "width": 184
   },
   "visual": {
     "visualType": "textbox",
@@ -20,8 +20,8 @@
                   {
                     "value": "SMT-02 blue, SMT-03 orange. Cpk cells: red < 1.00, amber 1.00-1.33, teal ≥ 1.33, gray n too small.",
                     "textStyle": {
-                      "fontSize": "10pt",
-                      "color": "#475569"
+                      "fontSize": "8pt",
+                      "color": "#CBD5E1"
                     }
                   }
                 ]
@@ -38,7 +38,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             },
@@ -69,7 +69,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             },
@@ -94,7 +94,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }

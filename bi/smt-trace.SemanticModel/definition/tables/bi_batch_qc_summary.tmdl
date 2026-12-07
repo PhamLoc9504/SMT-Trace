@@ -1,104 +1,125 @@
 table bi_batch_qc_summary
+	lineageTag: 45c8c181-7c3c-4879-b666-d73901168b8b
 
 	column line_code
 		dataType: string
+		lineageTag: 85726c0c-4355-4cd1-b728-90033b753aca
 		summarizeBy: none
 		sourceColumn: line_code
 
 	column line_name
 		dataType: string
+		lineageTag: 927017fb-e864-4179-94fb-63f533432198
 		summarizeBy: none
 		sourceColumn: line_name
 
 	column product_code
 		dataType: string
+		lineageTag: 4924bbbb-798b-4bef-8c85-f0f4e660fda2
 		summarizeBy: none
 		sourceColumn: product_code
 
 	column batch_code
 		dataType: string
+		lineageTag: bed6c1da-885b-4e65-ab64-1d11f5837515
 		summarizeBy: none
 		sourceColumn: batch_code
 
 	column material_type
 		dataType: string
+		lineageTag: 06520b4f-3efe-43f9-a3fd-5c33947b0105
 		summarizeBy: none
 		sourceColumn: material_type
 
 	column supplier
 		dataType: string
+		lineageTag: 1adb628d-b35d-4a76-8c6f-7059b5bc1346
 		summarizeBy: none
 		sourceColumn: supplier
 
 	column current_status
 		dataType: string
+		lineageTag: dade10d6-e608-409f-a25e-0c553f60d447
 		summarizeBy: none
 		sourceColumn: current_status
 
 	column boards
 		dataType: int64
+		lineageTag: 57a71cc8-d911-43bd-a01a-9920c9c85178
 		summarizeBy: none
 		sourceColumn: boards
 
 	column boards_inspected
 		dataType: int64
+		lineageTag: e629accb-20c9-49d6-9159-1b1eb452bf92
 		summarizeBy: none
 		sourceColumn: boards_inspected
 
 	column fails
 		dataType: int64
+		lineageTag: 43969e6b-f1ab-4e3c-ae81-438a66a79352
 		summarizeBy: none
 		sourceColumn: fails
 
 	column paste_defects
 		dataType: int64
+		lineageTag: 0b51a9fa-4aa1-46fc-830b-dc7d016fbc5a
 		summarizeBy: none
 		sourceColumn: paste_defects
 
 	column lines_using_batch
 		dataType: int64
+		lineageTag: 8939ede9-0e2e-47d6-8431-020d51f3d069
 		summarizeBy: none
 		sourceColumn: lines_using_batch
 
 	column defect_pct
 		dataType: double
+		lineageTag: dee250ff-4513-4207-8f25-6c0d143ad90f
 		summarizeBy: none
 		sourceColumn: defect_pct
 
 	column mean_void_pct
 		dataType: double
+		lineageTag: b4cda3bf-dab3-4b19-a95e-a9afc42e2da1
 		summarizeBy: none
 		sourceColumn: mean_void_pct
 
 	column first_sim_hour
 		dataType: double
+		lineageTag: 29536fe2-953c-46df-a5a9-2530aa8e5684
 		summarizeBy: none
 		sourceColumn: first_sim_hour
 
 	column last_sim_hour
 		dataType: double
+		lineageTag: 9a465f94-a1c6-46c8-9e01-39582fda0008
 		summarizeBy: none
 		sourceColumn: last_sim_hour
 
 	column first_reflow_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: 1459e7cb-161e-46f5-9ca3-22a6140e500c
 		summarizeBy: none
 		sourceColumn: first_reflow_utc
 
 	column last_reflow_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: 50179ce4-73c0-42d3-924b-00519503171f
 		summarizeBy: none
 		sourceColumn: last_reflow_utc
 
 	column is_shared
 		dataType: boolean
+		lineageTag: 308aec89-c4d2-4552-83a4-fcf747767470
 		summarizeBy: none
 		sourceColumn: is_shared
 
 	column is_quarantined
 		dataType: boolean
+		lineageTag: c93ad882-4e71-4f11-ad93-babc3ba87280
 		summarizeBy: none
 		sourceColumn: is_quarantined
 
@@ -114,3 +135,4 @@ table bi_batch_qc_summary
 					Typed
 
 	annotation PBI_ResultType = Table
+

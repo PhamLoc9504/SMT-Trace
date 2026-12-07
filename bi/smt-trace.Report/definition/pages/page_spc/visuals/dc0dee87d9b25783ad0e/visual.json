@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "dc0dee87d9b25783ad0e",
   "position": {
-    "x": 648,
-    "y": 476,
-    "z": 11,
-    "height": 228,
-    "width": 616
+    "x": 224,
+    "y": 560,
+    "z": 8000,
+    "height": 148,
+    "width": 1040
   },
   "visual": {
     "visualType": "scatterChart",
@@ -25,7 +25,25 @@
                   "Property": "board_code"
                 }
               },
-              "queryRef": "bi_spc_series.board_code"
+              "queryRef": "bi_spc_series.board_code",
+              "active": true
+            }
+          ]
+        },
+        "Series": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_spc_series"
+                    }
+                  },
+                  "Property": "signal_rule"
+                }
+              },
+              "queryRef": "bi_spc_series.signal_rule"
             }
           ]
         },
@@ -47,7 +65,8 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.sim_hour)"
+              "queryRef": "Avg(bi_spc_series.sim_hour)",
+              "active": true
             }
           ]
         },
@@ -72,27 +91,9 @@
               "queryRef": "Avg(bi_spc_series.value)"
             }
           ]
-        },
-        "Series": {
-          "projections": [
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "bi_spc_series"
-                    }
-                  },
-                  "Property": "signal_rule"
-                }
-              },
-              "queryRef": "bi_spc_series.signal_rule"
-            }
-          ]
         }
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "dataPoint": [
         {
@@ -324,7 +325,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -376,6 +377,7 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
   }
 }

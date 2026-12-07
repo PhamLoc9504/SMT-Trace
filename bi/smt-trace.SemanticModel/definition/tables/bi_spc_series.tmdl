@@ -1,154 +1,185 @@
 table bi_spc_series
+	lineageTag: 7f778e01-4768-4940-86c5-bc5aeae71e4c
 
 	column board_code
 		dataType: string
+		lineageTag: 4e6c7717-4fce-478e-8b3b-0c1b713ad39e
 		summarizeBy: none
 		sourceColumn: board_code
 
 	column line_code
 		dataType: string
+		lineageTag: b73c3d32-92de-4595-b442-8f2a3d171c22
 		summarizeBy: none
 		sourceColumn: line_code
 
 	column line_name
 		dataType: string
+		lineageTag: 44a17888-c9c7-4b20-b5dd-9524e7383a59
 		summarizeBy: none
 		sourceColumn: line_name
 
 	column product_code
 		dataType: string
+		lineageTag: b04ec716-bda0-4e31-8353-b5e880f734ca
 		summarizeBy: none
 		sourceColumn: product_code
 
 	column recipe_label
 		dataType: string
+		lineageTag: 2b990ad1-439e-4252-ac1d-46379150bbe7
 		summarizeBy: none
 		sourceColumn: recipe_label
 
 	column batch_code
 		dataType: string
+		lineageTag: ed9f9533-75bc-40d5-8cc1-9347e863e7ac
 		summarizeBy: none
 		sourceColumn: batch_code
 
 	column metric_name
 		dataType: string
+		lineageTag: 9eec8558-f372-422f-8897-81e97fcab0d5
 		summarizeBy: none
 		sourceColumn: metric_name
 
 	column metric_label
 		dataType: string
+		lineageTag: f71cd0df-705e-4969-86cf-f49b22b478e9
 		summarizeBy: none
 		sourceColumn: metric_label
 
 	column unit
 		dataType: string
+		lineageTag: 03ea0c9c-5800-40a0-bea0-3c337c692df5
 		summarizeBy: none
 		sourceColumn: unit
 
 	column signal_rule
 		dataType: string
+		lineageTag: 81f979fb-5126-4c23-8c73-e44640c7391a
 		summarizeBy: none
 		sourceColumn: signal_rule
 
 	column reflow_start_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: ebc34706-e948-499f-b5d1-2fe9d68dc40d
 		summarizeBy: none
 		sourceColumn: reflow_start_utc
 
 	column reflow_hour_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: 2ce3e398-6108-478b-bdb6-0f29c340a5ee
 		summarizeBy: none
 		sourceColumn: reflow_hour_utc
 
 	column sim_hour
 		dataType: double
+		lineageTag: d290e422-865c-4d92-bc77-d945bf5c12e7
 		summarizeBy: none
 		sourceColumn: sim_hour
 
 	column value
 		dataType: double
+		lineageTag: 55803fc3-de7c-46a2-a7e7-2f7f19597e86
 		summarizeBy: none
 		sourceColumn: value
 
 	column moving_range
 		dataType: double
+		lineageTag: b6b8bdc0-269f-4da9-b1af-ab1686ae7293
 		summarizeBy: none
 		sourceColumn: moving_range
 
 	column center
 		dataType: double
+		lineageTag: 3091d609-21cf-410e-b492-4403dcca1c0e
 		summarizeBy: none
 		sourceColumn: center
 
 	column ucl
 		dataType: double
+		lineageTag: 7e322df9-9b54-445e-be21-fe1754ca7153
 		summarizeBy: none
 		sourceColumn: ucl
 
 	column lcl
 		dataType: double
+		lineageTag: 2cb8f19d-1c5c-4b5d-bed1-f5bda913cfc7
 		summarizeBy: none
 		sourceColumn: lcl
 
 	column mr_bar
 		dataType: double
+		lineageTag: 63434b49-f5ff-4e58-b68e-46abbdbee890
 		summarizeBy: none
 		sourceColumn: mr_bar
 
 	column mr_ucl
 		dataType: double
+		lineageTag: 27aa7689-9d33-43a8-a31c-48fbd96fdc90
 		summarizeBy: none
 		sourceColumn: mr_ucl
 
 	column lsl
 		dataType: double
+		lineageTag: 515b1340-e5f7-48f7-8c5a-aa9fb0fd549f
 		summarizeBy: none
 		sourceColumn: lsl
 
 	column usl
 		dataType: double
+		lineageTag: 2c9d9354-f505-4406-b561-49fc99e20674
 		summarizeBy: none
 		sourceColumn: usl
 
 	column z
 		dataType: double
+		lineageTag: 917cef0a-b844-41bf-8376-fbf2a042be74
 		summarizeBy: none
 		sourceColumn: z
 
 	column recipe_version
 		dataType: int64
+		lineageTag: 96bbde23-a624-4691-b64b-44a82a1f0252
 		summarizeBy: none
 		sourceColumn: recipe_version
 
 	column signal_severity
 		dataType: int64
+		lineageTag: d049dbf2-2dd3-439f-a6f6-53ebe1d25238
 		summarizeBy: none
 		sourceColumn: signal_severity
 
 	column rule_1
 		dataType: boolean
+		lineageTag: adc07fa5-4e75-4f85-a0f0-1e4eb4186cf4
 		summarizeBy: none
 		sourceColumn: rule_1
 
 	column rule_2
 		dataType: boolean
+		lineageTag: bf3f55fb-cd34-48ac-ab31-874c51ea75de
 		summarizeBy: none
 		sourceColumn: rule_2
 
 	column rule_3
 		dataType: boolean
+		lineageTag: ee2ab0e5-746a-40d5-b1a7-7f10c8b6034e
 		summarizeBy: none
 		sourceColumn: rule_3
 
 	column rule_4
 		dataType: boolean
+		lineageTag: c270230a-d50f-4a6c-bec0-7d2d2f805620
 		summarizeBy: none
 		sourceColumn: rule_4
 
 	column is_signal
 		dataType: boolean
+		lineageTag: fcb45b40-8e65-4ae8-8f78-a4ae0cb5547a
 		summarizeBy: none
 		sourceColumn: is_signal
 
@@ -164,3 +195,4 @@ table bi_spc_series
 					Typed
 
 	annotation PBI_ResultType = Table
+

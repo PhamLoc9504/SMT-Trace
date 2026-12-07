@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "5407fed7fd275eca97cb",
   "position": {
-    "x": 16,
-    "y": 236,
-    "z": 7,
-    "height": 148,
-    "width": 600
+    "x": 224,
+    "y": 160,
+    "z": 4000,
+    "height": 172,
+    "width": 464
   },
   "visual": {
     "visualType": "lineChart",
@@ -30,23 +30,6 @@
             }
           ]
         },
-        "Y": {
-          "projections": [
-            {
-              "field": {
-                "Measure": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "_Measures"
-                    }
-                  },
-                  "Property": "Defect %"
-                }
-              },
-              "queryRef": "_Measures.Defect %"
-            }
-          ]
-        },
         "Series": {
           "projections": [
             {
@@ -63,10 +46,26 @@
               "queryRef": "bi_timeline_hourly.line_code"
             }
           ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Defect %"
+                }
+              },
+              "queryRef": "_Measures.Defect %"
+            }
+          ]
         }
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "dataPoint": [
         {
@@ -216,7 +215,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -268,6 +267,7 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
   }
 }

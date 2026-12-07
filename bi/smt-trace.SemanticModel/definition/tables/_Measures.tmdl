@@ -1,52 +1,69 @@
 table _Measures
+	lineageTag: b93e19a3-be28-4f1c-87a6-c7905f5aef6c
 
 	measure 'SPC points' = COUNTROWS ( bi_spc_series )
 		formatString: 0
+		lineageTag: c460d310-2dc8-448f-9255-b1fe50456904
 
 	measure 'Rule 1 count' = CALCULATE ( COUNTROWS ( bi_spc_series ), bi_spc_series[signal_rule] = "Rule 1" )
 		formatString: 0
+		lineageTag: a88d2322-f37d-4615-829c-fb66b3d96bb1
 
 	measure 'Signal %' = DIVIDE ( COUNTROWS ( FILTER ( bi_spc_series, bi_spc_series[is_signal] ) ), COUNTROWS ( bi_spc_series ) ) * 100
 		formatString: 0.00
+		lineageTag: 16666a68-c853-402b-b332-ce47d7c55c15
 
 	measure 'Defect %' = DIVIDE ( SUM ( bi_timeline_hourly[boards_failed] ), SUM ( bi_timeline_hourly[boards_inspected] ) ) * 100
 		formatString: 0.00
+		lineageTag: 5bd6b6dc-2eb0-4d6e-b2f9-fb6efb847b4f
 
 	measure 'QC completeness %' = DIVIDE ( SUM ( bi_timeline_hourly[boards_inspected] ), SUM ( bi_timeline_hourly[boards] ) ) * 100
 		formatString: 0.00
+		lineageTag: d0d7af07-6398-4ffd-afeb-284954a24aaf
 
 	measure 'Batch defect %' = DIVIDE ( SUM ( bi_batch_qc_summary[fails] ), SUM ( bi_batch_qc_summary[boards_inspected] ) ) * 100
 		formatString: 0.00
+		lineageTag: 3eac2ead-08c3-4a5c-a7a2-c6e265f9d057
 
 	measure 'Paste defect %' = DIVIDE ( SUM ( bi_batch_qc_summary[paste_defects] ), SUM ( bi_batch_qc_summary[boards_inspected] ) ) * 100
 		formatString: 0.00
+		lineageTag: 790da614-9129-4459-bea1-931edd9ee6f2
 
 	measure 'Quarantined batches' = CALCULATE ( COUNTROWS ( bi_batch_qc_summary ), bi_batch_qc_summary[is_quarantined] = TRUE () )
 		formatString: 0
+		lineageTag: 1d2bdf72-5714-4487-9529-37f23a38db4c
 
 	measure 'Min Cpk' = MIN ( bi_capability_windows[cpk] )
 		formatString: 0.000
+		lineageTag: e376df12-6cfb-4b14-9696-e73dd2e6a57b
 
 	measure 'Windows below 1.00' = CALCULATE ( COUNTROWS ( bi_capability_windows ), bi_capability_windows[capability_band] = "< 1.00" )
 		formatString: 0
+		lineageTag: 89f8ad69-1d33-4a7f-a110-05305c3ccb31
 
 	measure Incidents = DISTINCTCOUNT ( bi_incident_evidence[incident_id] )
 		formatString: 0
+		lineageTag: 7c8cb9c2-222a-4632-9bcd-bebdf8a5af83
 
 	measure 'Factor rows near onset' = CALCULATE ( COUNTROWS ( bi_incident_evidence ), bi_incident_evidence[row_type] = "factor", bi_incident_evidence[onset_timing] IN { "before onset", "≤ 30 min after" } )
 		formatString: 0
+		lineageTag: 61b3d103-ed71-41ef-84b2-5ae29c95c258
 
 	measure 'DQ issues' = CALCULATE ( COUNTROWS ( bi_data_quality_summary ), bi_data_quality_summary[status] = "issue" )
 		formatString: 0
+		lineageTag: acbfa7a3-2522-40f4-a327-26e11a8407a4
 
 	measure 'Latest dbt status' = SELECTEDVALUE ( bi_data_quality_summary[latest_dbt_status], "none recorded" )
+		lineageTag: 895b3a85-43bd-43fc-9474-04e9fc508a4f
 
 	measure 'Latest dbt tests failed' = MAX ( bi_data_quality_summary[latest_dbt_tests_failed] )
 		formatString: 0
+		lineageTag: e664d156-462a-4622-98d8-ab060490ded4
 
 	column Value
 		dataType: int64
 		isHidden
+		lineageTag: 5f113632-6d96-4417-bbe5-04574169331b
 		summarizeBy: none
 		sourceColumn: Value
 
@@ -59,3 +76,4 @@ table _Measures
 					Source
 
 	annotation PBI_ResultType = Table
+

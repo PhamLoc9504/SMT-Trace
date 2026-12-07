@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "27257274204551428fe4",
   "position": {
-    "x": 648,
-    "y": 528,
-    "z": 10,
-    "height": 176,
-    "width": 616
+    "x": 752,
+    "y": 442,
+    "z": 6000,
+    "height": 266,
+    "width": 512
   },
   "visual": {
     "visualType": "tableEx",
@@ -109,7 +109,6 @@
         }
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "values": [
         {
@@ -311,7 +310,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -363,6 +362,7 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
   }
 }

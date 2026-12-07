@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "679888d59eb853f4bf76",
   "position": {
-    "x": 648,
-    "y": 236,
-    "z": 9,
-    "height": 224,
-    "width": 616
+    "x": 752,
+    "y": 160,
+    "z": 5000,
+    "height": 212,
+    "width": 512
   },
   "visual": {
     "visualType": "lineChart",
@@ -48,7 +48,8 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.value)"
+              "queryRef": "Avg(bi_spc_series.value)",
+              "displayName": "Value"
             },
             {
               "field": {
@@ -66,7 +67,8 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.center)"
+              "queryRef": "Avg(bi_spc_series.center)",
+              "displayName": "Centre"
             },
             {
               "field": {
@@ -84,7 +86,8 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.ucl)"
+              "queryRef": "Avg(bi_spc_series.ucl)",
+              "displayName": "UCL"
             },
             {
               "field": {
@@ -102,7 +105,8 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.lcl)"
+              "queryRef": "Avg(bi_spc_series.lcl)",
+              "displayName": "LCL"
             },
             {
               "field": {
@@ -120,7 +124,8 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.lsl)"
+              "queryRef": "Avg(bi_spc_series.lsl)",
+              "displayName": "LSL (illustrative)"
             },
             {
               "field": {
@@ -138,13 +143,13 @@
                   "Function": 1
                 }
               },
-              "queryRef": "Avg(bi_spc_series.usl)"
+              "queryRef": "Avg(bi_spc_series.usl)",
+              "displayName": "USL (illustrative)"
             }
           ]
         }
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "dataPoint": [
         {
@@ -172,7 +177,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#64748B'"
+                      "Value": "'#0F172A'"
                     }
                   }
                 }
@@ -190,7 +195,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#64748B'"
+                      "Value": "'#475569'"
                     }
                   }
                 }
@@ -208,7 +213,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#64748B'"
+                      "Value": "'#475569'"
                     }
                   }
                 }
@@ -226,7 +231,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#94A3B8'"
+                      "Value": "'#7C3AED'"
                     }
                   }
                 }
@@ -244,7 +249,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#94A3B8'"
+                      "Value": "'#7C3AED'"
                     }
                   }
                 }
@@ -269,7 +274,7 @@
             "strokeWidth": {
               "expr": {
                 "Literal": {
-                  "Value": "2D"
+                  "Value": "1.5D"
                 }
               }
             },
@@ -297,7 +302,7 @@
             "strokeWidth": {
               "expr": {
                 "Literal": {
-                  "Value": "1D"
+                  "Value": "1.5D"
                 }
               }
             },
@@ -381,7 +386,7 @@
             "strokeWidth": {
               "expr": {
                 "Literal": {
-                  "Value": "1.5D"
+                  "Value": "2D"
                 }
               }
             },
@@ -409,7 +414,7 @@
             "strokeWidth": {
               "expr": {
                 "Literal": {
-                  "Value": "1.5D"
+                  "Value": "2D"
                 }
               }
             },
@@ -423,6 +428,44 @@
           },
           "selector": {
             "metadata": "Avg(bi_spc_series.usl)"
+          }
+        }
+      ],
+      "legend": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "position": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Top'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "8D"
+                }
+              }
+            },
+            "labelColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#475569'"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       ]
@@ -490,7 +533,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -510,7 +553,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'SMT-03 · individuals chart (value, centre, control and spec limits)'"
+                  "Value": "'SMT-03 · individuals: value, centre, UCL/LCL dashed, LSL/USL dotted'"
                 }
               }
             },
@@ -542,7 +585,8 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
   },
   "filterConfig": {
     "filters": [

@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "e1e7b45933de5a9bba7c",
   "position": {
-    "x": 16,
-    "y": 12,
-    "z": 1,
-    "height": 56,
-    "width": 1248
+    "x": 224,
+    "y": 6,
+    "z": 0,
+    "height": 52,
+    "width": 1040
   },
   "visual": {
     "visualType": "textbox",
@@ -50,7 +50,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             },
@@ -81,7 +81,7 @@
             "show": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             },
@@ -106,7 +106,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }

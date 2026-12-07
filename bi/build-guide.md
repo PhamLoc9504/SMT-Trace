@@ -334,14 +334,17 @@ Mẹo chung:
    - **Y-axis** (kéo theo thứ tự này): `value`, `center`, `ucl`, `lcl`, `lsl`, `usl`, và hai measure `Value Rule 1`, `Value Rule 2-4`. Với các cột `value`, `center`..., `usl` đặt cách tính **Average**.
    - **Small multiples**: kéo `line_code` vào ô **Small multiples** để mỗi dòng có một biểu đồ riêng.
 5. **Định dạng đường.** Format visual > **Lines**: chọn từng series và chỉnh:
-   - `value`: nét liền xám, mảnh.
-   - `center`: nét liền xanh dương đậm.
-   - `ucl`, `lcl`: nét đứt (dashed), đỏ nhạt.
-   - `lsl`, `usl`: nét chấm (dotted), xám đậm.
+   - `value`: nét liền 1.5 px, màu của dòng (`SMT-02` xanh dương `#2563EB`, `SMT-03` cam `#EA580C`).
+   - `center`: nét liền đen `#0F172A`.
+   - `ucl`, `lcl`: nét đứt (dashed), xám đá `#475569`.
+   - `lsl`, `usl`: nét chấm (dotted) 2 px, tím `#7C3AED` (đỏ để dành cho Rule 1).
+   - Bật **Legend** ở trên, và đổi tên series (nhấp đúp tên trường trong ô Y-axis): Value, Centre, UCL, LCL, LSL (illustrative), USL (illustrative).
    - `Value Rule 1` và `Value Rule 2-4`: đặt **Stroke width** = 0 (không vẽ đường), bật **Markers** (Format visual > Markers > Show), rồi đặt **Marker shape** khác nhau: `Value Rule 1` hình **X** (hoặc tam giác) màu đỏ, `Value Rule 2-4` hình **thoi** màu hổ phách.
 
    > Ngoài màu, hãy dùng hình khác nhau cho điểm tín hiệu, để người mù màu vẫn phân biệt được.
-6. **Biểu đồ MR.** Thêm một **Line chart** thứ hai bên dưới: **X-axis** `sim_hour`; **Y-axis** `moving_range` (Average), `mr_bar` (Average), `mr_ucl` (Average); **Small multiples** `line_code`. Đặt `mr_bar` nét liền, `mr_ucl` nét đứt. `mr_ucl = 3.267 × mr_bar`.
+6. **Biểu đồ MR.** Thêm một **Line chart** thứ hai bên dưới: **X-axis** `sim_hour`; **Y-axis** `moving_range` (Average), `mr_bar` (Average), `mr_ucl` (Average); **Small multiples** `line_code` (hoặc, như tệp `.pbip`, một biểu đồ cho mỗi dòng với bộ lọc visual `line_code`). Đặt `moving_range` màu của dòng, `mr_bar` nét liền đen, `mr_ucl` nét đứt xám đá. `mr_ucl = 3.267 × mr_bar`.
+
+   > **Không** kéo `line_code` vào **Legend** khi Y-axis có nhiều trường: Power BI báo "There's too many columns in the Legend bucket". Dùng small multiples hoặc bộ lọc visual.
 7. **Thẻ (card).** Thêm 3 card: `SPC points`, `Rule 1 count`, `Signal %`.
 8. **Chú giải.** Thêm **Text box** (Insert > Text box): "Giới hạn kiểm soát được tính một lần từ baseline và đóng băng. `lsl` / `usl` là giá trị minh họa SAC305, không do IPC-7530 quy định."
 
@@ -496,15 +499,23 @@ Mẹo chung:
 
    | Ý nghĩa | Màu |
    |---|---|
-   | Nền trang / thẻ visual / viền | `#EEF1F5` / `#FFFFFF` / `#E2E8F0` |
+   | Nền trang / thẻ visual / viền | `#F1F5F9` / `#FFFFFF` / `#E2E8F0` |
+   | Thanh trái (rail) / nút trang thường / nút trang hiện tại | `#1E293B` / `#334155` / `#0D9488`, chữ sáng |
    | Tiêu đề / chữ phụ | `#0F172A` / `#475569` |
    | Thẻ KPI | nền trắng, số `#0F172A`; riêng `Rule 1 count` và `Windows below 1.00` số đỏ, `Signal %` số hổ phách |
    | Rule 1 / Rule 2-4 | `#DC2626` / `#D97706` |
    | In control / No limits | `#64748B` / `#94A3B8` |
+   | Biểu đồ I / MR: center và mr_bar / ucl, lcl, mr_ucl / lsl, usl | đen `#0F172A` liền / xám đá `#475569` nét đứt / tím `#7C3AED` nét chấm |
    | Data quality: clean / issue / info | xanh ngọc `#0D9488` (nền `#CCFBF1`) / đỏ (nền `#FEE2E2`) / xám (nền `#F1F5F9`) |
    | Cpk: `< 1.00` / `< 1.33` / `>= 1.33` | nền `#FEE2E2` / `#FEF3C7` / `#CCFBF1` |
 
-   Cấu trúc mỗi trang (canvas 16:9, 1280x720, lưới 16 px): thẻ tiêu đề trắng (tên trang và ghi chú ngắn, y 12-68), hàng bộ lọc (y 80-136), hàng thẻ KPI (y 148-220), rồi biểu đồ và bảng theo thứ tự đọc (từ y 236). Mọi visual là thẻ trắng có viền mảnh, không chồng nhau. Tệp `smt-trace.pbip` đã áp dụng sẵn kiểu này. Giới hạn spec và mốc 1.00 / 1.33 chỉ mang tính minh họa, không phải giá trị IPC-7530. Báo cáo chỉ mô tả quan sát, không kết luận nguyên nhân; bản tường thuật có kiểm chứng nằm ở Streamlit `dev-ui`.
+   Cấu trúc mỗi trang (canvas 16:9, 1280x720, khe 16 px):
+   - **Thanh trái** (x 0-208, nền `#1E293B`): tên dự án, mục **PAGES** với 4 nút chuyển trang (Button > Action: Page navigation; nút của trang đang xem màu xanh ngọc), mục **FILTERS** với các slicer dạng thẻ trắng, và chú giải chữ sáng ở cuối.
+   - **Tiêu đề** (x 224-1264, y 6-58): tên trang và ghi chú ngắn, nằm thẳng trên nền, không có thẻ.
+   - **Dải KPI** (y 64-148): các card trắng cùng hàng, cao 84 px (số 22pt, nhãn 10pt) để nhãn không bị cắt.
+   - **Lưới thẻ** (từ y 160): trang 1 có 3 hàng (biểu đồ I SMT-02 | SMT-03, MR SMT-02 | SMT-03, scatter tín hiệu toàn chiều ngang); trang 2 là cột trái 3 biểu đồ giờ xếp dọc, cột phải bảng bảo trì và bảng lô; trang 3 là biểu đồ Cpk bên trái, ma trận band và bảng chi tiết bên phải; trang 4 là ma trận metric | bảng factor, bên dưới là bảng data quality toàn chiều ngang.
+
+   Mọi visual là thẻ trắng có viền mảnh, bo góc 8, không chồng nhau. Trang 4 đặt tương tác **None** từ slicer sự cố tới bảng data quality và hai card dbt, nên khối này luôn ở mức toàn hệ thống. Tệp `smt-trace.pbip` đã áp dụng sẵn kiểu này. Giới hạn spec và mốc 1.00 / 1.33 chỉ mang tính minh họa, không phải giá trị IPC-7530. Báo cáo chỉ mô tả quan sát, không kết luận nguyên nhân; bản tường thuật có kiểm chứng nằm ở Streamlit `dev-ui`.
 2. **Tiêu đề**: mỗi biểu đồ có tiêu đề nói rõ đơn vị (Format visual > General > Title).
 3. **Căn chỉnh**: dùng `View > Show gridlines` và `Format > Align` để các biểu đồ ngay hàng.
 4. **Đặt tên** trang đúng như mục 5.
@@ -516,12 +527,14 @@ Mẹo chung:
 Tệp được sinh bằng text và chưa được thử trên Desktop, nên kiểm tra các điểm sau:
 
 1. Trang 1: slicer **Metric** đang chọn một giá trị (mặc định Peak temperature). Slicer **Line** để trống thì cả hai biểu đồ hiện.
-2. Trang 1: đường `ucl`/`lcl` nét đứt, `lsl`/`usl` nét chấm. Nếu chưa đúng, đặt trong Format visual > Lines.
+2. Trang 1: đường `ucl`/`lcl` xám đá nét đứt, `lsl`/`usl` tím nét chấm, `center` đen, và legend ghi đúng tên series. Nếu chưa đúng, đặt trong Format visual > Lines. Hai biểu đồ MR (mỗi dòng một biểu đồ) phải hiện, không báo lỗi Legend.
 3. Trang 1: điểm tín hiệu có hình khác nhau (Rule 1 hình X, Rule 2-4 hình thoi) trong Format visual > Markers. Scatter dùng `board_code` ở **Values/Details**, còn trục X và Y phải là **Average** (`sim_hour`, `value`); để cột thô ở X/Y sẽ gây lỗi `DataViewMappingError_ScatterGroupingValues`.
 4. Trang 4: slicer **Incident** chọn **một** incident, vì ma trận metric gộp các dòng (First / Average).
 5. Trang 3: hai đường tham chiếu 1.00 và 1.33 có nhãn "illustrative". Nếu thiếu, thêm bằng Analytics > Constant line.
 6. Các ô tô màu có điều kiện (bảng lô, `has_quarantined_batch`, ma trận Cpk, `onset_timing`, `status`) hiện đúng. Nếu không, đặt lại theo mục 5.
-7. Sau khi chỉnh, `File > Save` để Desktop ghi lại tệp theo đúng định dạng của nó.
+7. Thanh trái: bấm **Ctrl + click** vào từng nút trang để thử chuyển trang (trong Desktop cần Ctrl). Mỗi nút phải có nhãn chữ trắng (nút trang hiện tại nền xanh ngọc, các nút khác nền `#334155` viền `#475569`). Nếu nút chỉ là ô tối không chữ, bật Format > Button > Text (On). Slicer trong thanh trái không có header riêng (chỉ có tiêu đề), không bị cắt chữ.
+8. Trang 4: ma trận metric có hai mức cột `line_code` rồi `scope` (`affected` / `control`).
+9. Sau khi chỉnh, `File > Save` để Desktop ghi lại tệp theo đúng định dạng của nó.
 
 ---
 

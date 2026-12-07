@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "a4ae8c8dea795c5d9181",
   "position": {
-    "x": 848,
-    "y": 148,
-    "z": 7,
-    "height": 72,
-    "width": 416
+    "x": 752,
+    "y": 64,
+    "z": 3000,
+    "height": 84,
+    "width": 512
   },
   "visual": {
     "visualType": "textbox",
@@ -18,9 +18,20 @@
               {
                 "textRuns": [
                   {
-                    "value": "Targets are illustrative. S3 (gradual fan drift) stays inside one recipe window and Cpk uses within-window sigma, so view that drift on pages 1 and 2.",
+                    "value": "Spec limits and the Cpk 1.00 / 1.33 targets are illustrative SAC305 values, not mandated by IPC-7530.",
                     "textStyle": {
-                      "fontSize": "10pt",
+                      "fontSize": "9pt",
+                      "color": "#475569"
+                    }
+                  }
+                ]
+              },
+              {
+                "textRuns": [
+                  {
+                    "value": "S3 (gradual fan drift) stays inside one recipe window and Cpk uses within-window sigma: view that drift on pages 1 and 2.",
+                    "textStyle": {
+                      "fontSize": "9pt",
                       "color": "#475569"
                     }
                   }
@@ -94,7 +105,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }

@@ -1,166 +1,199 @@
 table bi_incident_evidence
+	lineageTag: edb37a2b-1bac-4b52-9369-60d8a629dd46
 
 	column evidence_id
 		dataType: string
+		lineageTag: 4489de87-4502-4294-a44b-acc79aee63be
 		summarizeBy: none
 		sourceColumn: evidence_id
 
 	column incident_id
 		dataType: string
+		lineageTag: ebe571dd-65f4-4c37-8379-2ccf1f604b39
 		summarizeBy: none
 		sourceColumn: incident_id
 
 	column incident_label
 		dataType: string
+		lineageTag: 62e77fb6-bf58-409a-84a7-803721845f90
 		summarizeBy: none
 		sourceColumn: incident_label
 
 	column incident_line_code
 		dataType: string
+		lineageTag: 0babaa71-4240-4a2f-84fa-a838bbc4c116
 		summarizeBy: none
 		sourceColumn: incident_line_code
 
 	column incident_triggers
 		dataType: string
+		lineageTag: bc0f3f3f-5b34-439a-974f-746a8b310f4b
 		summarizeBy: none
 		sourceColumn: incident_triggers
 
 	column incident_signal_metrics
 		dataType: string
+		lineageTag: 533742a5-e050-4887-b06c-9ee5780a24c4
 		summarizeBy: none
 		sourceColumn: incident_signal_metrics
 
 	column incident_status
 		dataType: string
+		lineageTag: 826a1022-eb8a-4f25-a4eb-28ae21be668d
 		summarizeBy: none
 		sourceColumn: incident_status
 
 	column line_code
 		dataType: string
+		lineageTag: dfd00208-5a57-49d1-ba5f-7fff6bce91c9
 		summarizeBy: none
 		sourceColumn: line_code
 
 	column line_name
 		dataType: string
+		lineageTag: 0be02d77-8dc8-482f-8ab9-d88649b2ba78
 		summarizeBy: none
 		sourceColumn: line_name
 
 	column scope
 		dataType: string
+		lineageTag: 20c04ddd-47f3-4f61-986d-4a9845049f01
 		summarizeBy: none
 		sourceColumn: scope
 
 	column category
 		dataType: string
+		lineageTag: c77ff9e8-903b-4f06-894b-098785fac948
 		summarizeBy: none
 		sourceColumn: category
 
 	column category_label
 		dataType: string
+		lineageTag: e27e439c-8668-4a8d-abd4-abb5b1ea1680
 		summarizeBy: none
 		sourceColumn: category_label
 
 	column row_type
 		dataType: string
+		lineageTag: d2032826-32a0-4f17-b1d1-c000070fc79f
 		summarizeBy: none
 		sourceColumn: row_type
 
 	column metric_name
 		dataType: string
+		lineageTag: fcf0fc5e-308a-4790-8fa1-f0915c7dda95
 		summarizeBy: none
 		sourceColumn: metric_name
 
 	column unit
 		dataType: string
+		lineageTag: a825778f-62b4-4316-9c97-9e49504a9238
 		summarizeBy: none
 		sourceColumn: unit
 
 	column baseline_text
 		dataType: string
+		lineageTag: 512feabf-ac8a-4074-aaff-6bc2bc1d6033
 		summarizeBy: none
 		sourceColumn: baseline_text
 
 	column incident_text
 		dataType: string
+		lineageTag: 53d5bf22-9899-4c70-9768-1767651ab2da
 		summarizeBy: none
 		sourceColumn: incident_text
 
 	column baseline_display
 		dataType: string
+		lineageTag: f6da1ae2-69c6-40f9-90f1-e539889a5aa9
 		summarizeBy: none
 		sourceColumn: baseline_display
 
 	column incident_display
 		dataType: string
+		lineageTag: ddaa06a5-36d7-4e43-9c44-d12c9c40ad71
 		summarizeBy: none
 		sourceColumn: incident_display
 
 	column onset_timing
 		dataType: string
+		lineageTag: a66bf098-d7e0-4cc3-b8e9-6c0d088d36e6
 		summarizeBy: none
 		sourceColumn: onset_timing
 
 	column window_start_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: fd2d39ba-5f9f-4512-b116-3ade19a1c6c3
 		summarizeBy: none
 		sourceColumn: window_start_utc
 
 	column window_end_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: c1095f54-468f-46b8-b47c-31eda6da26c4
 		summarizeBy: none
 		sourceColumn: window_end_utc
 
 	column baseline_start_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: e8d00315-1bfc-443d-98a3-47d6f6b7663a
 		summarizeBy: none
 		sourceColumn: baseline_start_utc
 
 	column baseline_end_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: 6fa046bf-f647-479c-b626-8c120004626a
 		summarizeBy: none
 		sourceColumn: baseline_end_utc
 
 	column window_duration_h
 		dataType: double
+		lineageTag: a7257b99-eaf7-4ea2-ab3f-cd67d74e873c
 		summarizeBy: none
 		sourceColumn: window_duration_h
 
 	column baseline_value
 		dataType: double
+		lineageTag: ed8eea53-0f76-4034-8075-4de1ea5394d1
 		summarizeBy: none
 		sourceColumn: baseline_value
 
 	column incident_value
 		dataType: double
+		lineageTag: 087ca9bf-f059-4dde-a7cb-807a1510205c
 		summarizeBy: none
 		sourceColumn: incident_value
 
 	column delta
 		dataType: double
+		lineageTag: 860a0adb-1c0d-4a41-b328-ffaf0e69d2e5
 		summarizeBy: none
 		sourceColumn: delta
 
 	column minutes_to_onset
 		dataType: double
+		lineageTag: 5afff0db-e5e5-4621-9ece-82b546b373f8
 		summarizeBy: none
 		sourceColumn: minutes_to_onset
 
 	column completeness_pct
 		dataType: double
+		lineageTag: c07d8b96-4863-41e7-af49-ab2123579dcd
 		summarizeBy: none
 		sourceColumn: completeness_pct
 
 	column baseline_n
 		dataType: int64
+		lineageTag: f0939fe2-7ca3-4d00-82b8-a16ae41bb6e3
 		summarizeBy: none
 		sourceColumn: baseline_n
 
 	column incident_n
 		dataType: int64
+		lineageTag: 3d363cac-6ad6-44eb-9770-2ef562038736
 		summarizeBy: none
 		sourceColumn: incident_n
 
@@ -176,3 +209,4 @@ table bi_incident_evidence
 					Typed
 
 	annotation PBI_ResultType = Table
+

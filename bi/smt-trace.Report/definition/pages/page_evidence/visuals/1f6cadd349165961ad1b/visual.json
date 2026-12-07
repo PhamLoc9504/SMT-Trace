@@ -1,47 +1,17 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "1f6cadd349165961ad1b",
   "position": {
-    "x": 16,
-    "y": 236,
-    "z": 7,
-    "height": 276,
-    "width": 760
+    "x": 224,
+    "y": 160,
+    "z": 5000,
+    "height": 296,
+    "width": 512
   },
   "visual": {
     "visualType": "pivotTable",
     "query": {
       "queryState": {
-        "Rows": {
-          "projections": [
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "bi_incident_evidence"
-                    }
-                  },
-                  "Property": "category_label"
-                }
-              },
-              "queryRef": "bi_incident_evidence.category_label"
-            },
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "bi_incident_evidence"
-                    }
-                  },
-                  "Property": "metric_name"
-                }
-              },
-              "queryRef": "bi_incident_evidence.metric_name"
-            }
-          ]
-        },
         "Columns": {
           "projections": [
             {
@@ -55,7 +25,54 @@
                   "Property": "line_code"
                 }
               },
-              "queryRef": "bi_incident_evidence.line_code"
+              "queryRef": "bi_incident_evidence.line_code",
+              "active": true
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "scope"
+                }
+              },
+              "queryRef": "bi_incident_evidence.scope",
+              "active": false
+            }
+          ]
+        },
+        "Rows": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "category_label"
+                }
+              },
+              "queryRef": "bi_incident_evidence.category_label",
+              "active": true
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_incident_evidence"
+                    }
+                  },
+                  "Property": "metric_name"
+                }
+              },
+              "queryRef": "bi_incident_evidence.metric_name",
+              "active": false
             }
           ]
         },
@@ -119,7 +136,6 @@
         }
       }
     },
-    "drillFilterOtherVisuals": true,
     "visualContainerObjects": {
       "background": [
         {
@@ -183,7 +199,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -203,7 +219,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Metric evidence: baseline vs incident, per line (observations)'"
+                  "Value": "'Metric evidence: baseline vs incident, per line and scope (observations)'"
                 }
               }
             },
@@ -235,7 +251,8 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
   },
   "filterConfig": {
     "filters": [

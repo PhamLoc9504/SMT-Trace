@@ -14,7 +14,7 @@
               "color": {
                 "expr": {
                   "Literal": {
-                    "Value": "'#EEF1F5'"
+                    "Value": "'#F1F5F9'"
                   }
                 }
               }
@@ -30,5 +30,22 @@
         }
       }
     ]
-  }
+  },
+  "visualInteractions": [
+    {
+      "source": "ef9a9c67b77c5b719e91",
+      "target": "5199138b97925394ad4a",
+      "type": "NoFilter"
+    },
+    {
+      "source": "ef9a9c67b77c5b719e91",
+      "target": "3a613822eb98508d8bdf",
+      "type": "NoFilter"
+    },
+    {
+      "source": "ef9a9c67b77c5b719e91",
+      "target": "4fad8a3d8ac35695a40d",
+      "type": "NoFilter"
+    }
+  ]
 }

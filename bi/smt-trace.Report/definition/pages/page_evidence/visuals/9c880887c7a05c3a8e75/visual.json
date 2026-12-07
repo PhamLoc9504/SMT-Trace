@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "9c880887c7a05c3a8e75",
   "position": {
-    "x": 16,
-    "y": 528,
-    "z": 9,
-    "height": 32,
-    "width": 1248
+    "x": 12,
+    "y": 560,
+    "z": 16000,
+    "height": 148,
+    "width": 184
   },
   "visual": {
     "visualType": "textbox",
@@ -18,16 +18,108 @@
               {
                 "textRuns": [
                   {
-                    "value": "System-level data quality: all sources, not filtered by line or incident",
+                    "value": "Evidence rows are observations, not verdicts.",
                     "textStyle": {
-                      "fontSize": "11pt",
-                      "color": "#0F172A",
-                      "fontWeight": "bold"
+                      "fontSize": "8pt",
+                      "color": "#CBD5E1"
+                    }
+                  }
+                ]
+              },
+              {
+                "textRuns": [
+                  {
+                    "value": "Slice by incident, not by line: line_code is the line a row describes (affected or control).",
+                    "textStyle": {
+                      "fontSize": "8pt",
+                      "color": "#CBD5E1"
+                    }
+                  }
+                ]
+              },
+              {
+                "textRuns": [
+                  {
+                    "value": "The validated, cited narrative stays in the optional Streamlit dev-ui.",
+                    "textStyle": {
+                      "fontSize": "8pt",
+                      "color": "#CBD5E1"
                     }
                   }
                 ]
               }
             ]
+          }
+        }
+      ]
+    },
+    "visualContainerObjects": {
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "border": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#E2E8F0'"
+                    }
+                  }
+                }
+              }
+            },
+            "width": {
+              "expr": {
+                "Literal": {
+                  "Value": "1D"
+                }
+              }
+            },
+            "radius": {
+              "expr": {
+                "Literal": {
+                  "Value": "8D"
+                }
+              }
+            }
           }
         }
       ]

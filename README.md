@@ -16,6 +16,17 @@ Bronze/Silver/Gold warehouse with SCD2 and frozen SPC limits, detects the incide
 alone, and assembles baseline-versus-incident evidence on the affected and the control line. A
 report has to cite that evidence for every claim it makes.
 
+**What this project demonstrates**
+- Change data capture end to end: PostgreSQL → Debezium → Kafka → Parquet lake → Bronze/Silver/Gold warehouse.
+- Warehouse modelling with dbt: SCD2 built from CDC history, incremental facts that absorb late data, 269 data tests.
+- Manufacturing analytics: I-MR charts with limits frozen from a baseline, Western Electric rules, Cp/Cpk, a QC p-chart.
+- Incident detection from data alone, with evidence on the affected and the control line, and a report whose every
+  claim is checked against that evidence.
+- Engineering hygiene: deterministic seeded data, idempotent loads and backfill, CI, memory-limited Docker stack.
+
+[Power BI walkthrough](#visual-walkthrough-power-bi-desktop) · [Quickstart](#quickstart-windows-11-powershell) ·
+[Guardrails](#guardrails) · [Verification](#verification)
+
 ## Architecture
 
 ```mermaid
@@ -56,11 +67,8 @@ flowchart LR
 
 Every claim in the report must cite a Gold evidence row, and a validator checks it before it is shown.
 
-<!-- TODO demo video and screenshots: see docs/demo-video-script.md
+<!-- TODO demo video: see docs/demo-video-script.md
 [![Demo video](docs/images/demo-thumbnail.png)](PASTE_VIDEO_URL_HERE)
-![SPC chart](docs/images/powerbi-spc.png)
-![Incident evidence](docs/images/powerbi-incident-evidence.png)
-![Data quality](docs/images/powerbi-data-quality.png)
 -->
 
 | Layer | Choice |
@@ -81,6 +89,61 @@ Design choices worth knowing:
 - **Incremental facts** (`delete+insert` on a `_loaded_at` watermark) absorb late records of any delay. `smoke_e2e` proves they equal a full rebuild.
 
 Details: [architecture](.claude/docs/architecture.md), [data model](.claude/docs/data-model.md), [SPC, incidents and evidence](.claude/docs/spc-and-evidence.md).
+
+## Visual walkthrough (Power BI Desktop)
+
+The primary BI layer is a 4-page Power BI report (`bi/smt-trace.pbip`) that imports the flat `gold.bi_*` tables.
+Each page has a left rail for navigation and filters, a KPI strip, and a grid of charts and tables. The screenshots
+below come from the `full` preset (5 simulated days).
+
+These captures were taken with the slicers on **All**, so charts that mix metrics average across them. To read
+real units, pick one metric on pages 1 and 3 and one incident on page 4, as the
+[build guide](bi/build-guide.md) explains. Every page states observations, not verdicts.
+
+### 1. SPC Monitoring: is the reflow process stable?
+
+![Power BI page 1, SPC Monitoring: I-MR charts per line with frozen control limits and signal points](image/Screenshot%202026-12-07%20101048.png)
+
+- One point per board: 28,800 SPC points (card: 29K), 1,466 rule-1 points, 8.98 % of points with a signal.
+- **S1:** `SMT-03` steps above its upper control limit around h30-38, then returns. `SMT-02` stays flat in that window.
+- **S3:** `SMT-02` drifts down slowly from about h80 until about h110, and its moving range widens.
+- Control limits (dashed) are frozen from the baseline window. Spec limits (dotted) are illustrative SAC305 values.
+
+### 2. Root Cause & Batches: what changed at the same time as the defects?
+
+![Power BI page 2, Root Cause & Batches: hourly defect rate, fan speed, signal rate, maintenance and batch tables](image/Screenshot%202026-12-07%20101056.png)
+
+- **S2:** paste batch `SP-0008` shows 23 fails out of 240 boards inspected on `SMT-02` (9.58 %, 21 paste defects).
+  It is flagged in the hourly table at h57, where `has_quarantined_batch` is `True`. The card counts 2 quarantined
+  line-batch rows.
+- **S3:** the `SMT-02` mean fan speed falls from about 2,400 rpm to below 2,000 rpm, then returns after the repair.
+  The `SMT-03` fan stays flat.
+- The peak-temperature signal rate is near 100 % on `SMT-03` around h30-38 (S1) and on `SMT-02` around h85-110 (S3).
+- Overall defect rate 1.88 % and QC completeness 100 % (late QC records have arrived). Both are summed counts,
+  never averages of hourly percentages.
+
+### 3. Process Capability: does the process meet its spec?
+
+![Power BI page 3, Process Capability: Cpk by recipe window and line with 1.00 and 1.33 reference lines](image/Screenshot%202026-12-07%20101126.png)
+
+- Cpk per line, metric and recipe window (W1-W3), with reference lines at 1.00 and 1.33.
+- One window falls below 1.00: `SMT-03` in the S1 recipe window, with Cpk −0.690 (its mean is outside the spec).
+- S3 does not show here: it stays inside one recipe window, and Cpk uses within-window short-term sigma. Pages 1
+  and 2 show that drift.
+- The 1.00 / 1.33 targets and the spec limits are illustrative, not values mandated by IPC-7530.
+
+### 4. Incident Evidence & Data Quality: what evidence surrounds each incident, and can the data be trusted?
+
+![Power BI page 4, Incident Evidence and Data Quality: incident KPIs, metric and factor evidence, data quality checks](image/Screenshot%202026-12-07%20101136.png)
+
+- Four incidents, detected from Gold data alone. The factor table lists each factor with its minutes to onset:
+  paste batches, the recipe change to `v2 · 252 °C`, and maintenance events.
+- 9 factor rows start before the onset or up to 30 minutes after it. A factor that starts later cannot be where the
+  incident began. A factor also present on the control line (which had no incident) is weak evidence.
+- The data quality table is system-level: duplicates, freshness, null suppliers and unreliable boards per source.
+  It is not filtered by line or incident. The latest recorded dbt run passed with 0 failed tests.
+- The ranked, citation-checked incident report is **not** in Power BI. It lives in the optional Streamlit
+  `dev-ui` profile.
 
 ## Scenarios and injected faults
 
@@ -136,7 +199,13 @@ uv run --env-file .env python scripts/smoke_e2e.py --preset full
 4. Connect unencrypted.
 5. Load `gold.bi_spc_series`, `bi_timeline_hourly`, `bi_batch_qc_summary`, `bi_capability_windows`, `bi_incident_evidence`, `bi_data_quality_summary` and `gold.dim_line`.
 
-Model, pages and refresh rules: [bi/README.md](bi/README.md).
+Or open the generated Power BI project directly:
+1. Let the DAG finish one green run.
+2. Open `bi/smt-trace.pbip` and click Home → Refresh.
+3. Enter the same credentials when asked.
+4. Pick one metric (pages 1 and 3) and one incident (page 4).
+
+Model, pages and refresh rules: [bi/README.md](bi/README.md). Step-by-step tutorial (Vietnamese): [bi/build-guide.md](bi/build-guide.md).
 
 **Optional Streamlit dev UI.** It shows the incident evidence and the citation-checked report. Set `LLM_BASE_URL` and `LLM_MODEL` in `.env` to also ask any OpenAI-compatible LLM; its output is kept only if it validates.
 
@@ -155,6 +224,22 @@ docker compose exec airflow airflow dags trigger smt_pipeline
 ```
 
 A demo script of about 20 minutes: [docs/demo-walkthrough.md](docs/demo-walkthrough.md). Operations and troubleshooting: [runbook](.claude/docs/runbook.md).
+
+## Guardrails
+
+- **Ground truth stays out of the product.** The scenario answers in `scenarios/ground_truth.yaml` are read only by
+  tests and `smoke_e2e.py`. They never enter a database, Power BI, the dashboard or an LLM prompt. Incidents are
+  found from Gold data alone.
+- **Observations, not verdicts.** Power BI pages and evidence rows describe what changed and when. They do not name
+  a cause.
+- **AI reporting.** The ranked incident report is built in Python (deterministic template, or an optional
+  OpenAI-compatible LLM) and shown only in the optional Streamlit `dev-ui` profile. A validator checks every cited
+  evidence id, number and time before anything is shown, and LLM output that fails is dropped.
+- **Honest standards.** Spec limits and Cpk targets are illustrative SAC305 values. They are not mandated by IPC-7530.
+- **Data integrity.** No foreign keys: integrity is enforced in Python and dbt tests. Soft deletes only. The simulator
+  is deterministic for a given seed.
+- **Operations.** Image and package versions are pinned, every service has a memory limit, and secrets stay in
+  `.env`, which is never committed.
 
 ## Verification
 
@@ -204,7 +289,8 @@ Timings on `full`:
 README.md            this file
 CLAUDE.md            project rules and status (for the coding agent)
 .claude/docs/        architecture, data model, SPC and evidence, simulator, runbook, walkthrough (Vietnamese)
-docs/                demo-walkthrough.md
+docs/                demo-walkthrough.md, demo-video-script.md
+image/               Power BI screenshots used in this README
 docker-compose.yml   all services, pinned images, memory limits (dashboard in profile dev-ui)
 docker/              Dockerfiles and init scripts
 src/smt_trace/       common/ (UnitOfWork, ResultObject, config), simulator/, sink/, loader/ (Bronze),
@@ -212,7 +298,7 @@ src/smt_trace/       common/ (UnitOfWork, ResultObject, config), simulator/, sin
 dbt/                 Silver and Gold models, seeds, macros, data and unit tests
 airflow/dags/        smt_pipeline
 dashboard/           optional Streamlit dev UI
-bi/                  Power BI setup; smt-trace.pbix and its PDF export are saved here
+bi/                  Power BI project smt-trace.pbip (TMDL model, PBIR report), measures, guides
 scenarios/           smoke.yaml, full.yaml, ground_truth.yaml
 scripts/             smoke_e2e.py, check_*.py, register_connector.py, build_dbt_docs.py
 tests/               pytest unit and integration tests

@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "5af92105fb2854d89084",
   "position": {
-    "x": 16,
-    "y": 556,
-    "z": 9,
-    "height": 148,
-    "width": 600
+    "x": 224,
+    "y": 536,
+    "z": 6000,
+    "height": 172,
+    "width": 464
   },
   "visual": {
     "visualType": "lineChart",
@@ -27,6 +27,23 @@
               },
               "queryRef": "bi_timeline_hourly.sim_hour",
               "active": true
+            }
+          ]
+        },
+        "Series": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_timeline_hourly"
+                    }
+                  },
+                  "Property": "line_code"
+                }
+              },
+              "queryRef": "bi_timeline_hourly.line_code"
             }
           ]
         },
@@ -51,27 +68,9 @@
               "queryRef": "Avg(bi_timeline_hourly.peak_signal_pct)"
             }
           ]
-        },
-        "Series": {
-          "projections": [
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "bi_timeline_hourly"
-                    }
-                  },
-                  "Property": "line_code"
-                }
-              },
-              "queryRef": "bi_timeline_hourly.line_code"
-            }
-          ]
         }
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "dataPoint": [
         {
@@ -221,7 +220,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -273,6 +272,7 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
   }
 }

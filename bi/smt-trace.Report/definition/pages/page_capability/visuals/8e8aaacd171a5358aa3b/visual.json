@@ -1,47 +1,17 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "8e8aaacd171a5358aa3b",
   "position": {
-    "x": 648,
-    "y": 236,
-    "z": 9,
-    "height": 276,
-    "width": 616
+    "x": 752,
+    "y": 160,
+    "z": 5000,
+    "height": 266,
+    "width": 512
   },
   "visual": {
     "visualType": "pivotTable",
     "query": {
       "queryState": {
-        "Rows": {
-          "projections": [
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "bi_capability_windows"
-                    }
-                  },
-                  "Property": "capability_band"
-                }
-              },
-              "queryRef": "bi_capability_windows.capability_band"
-            },
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "bi_capability_windows"
-                    }
-                  },
-                  "Property": "window_label"
-                }
-              },
-              "queryRef": "bi_capability_windows.window_label"
-            }
-          ]
-        },
         "Columns": {
           "projections": [
             {
@@ -55,7 +25,40 @@
                   "Property": "line_code"
                 }
               },
-              "queryRef": "bi_capability_windows.line_code"
+              "queryRef": "bi_capability_windows.line_code",
+              "active": true
+            }
+          ]
+        },
+        "Rows": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "capability_band"
+                }
+              },
+              "queryRef": "bi_capability_windows.capability_band",
+              "active": true
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "bi_capability_windows"
+                    }
+                  },
+                  "Property": "window_label"
+                }
+              },
+              "queryRef": "bi_capability_windows.window_label",
+              "active": false
             }
           ]
         },
@@ -83,7 +86,6 @@
         }
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "values": [
         {
@@ -273,7 +275,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -325,6 +327,7 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
   }
 }

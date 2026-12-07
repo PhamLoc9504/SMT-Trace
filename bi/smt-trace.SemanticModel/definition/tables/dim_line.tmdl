@@ -1,12 +1,15 @@
 table dim_line
+	lineageTag: d6bead76-13c6-4bd3-872e-9a027a297a21
 
 	column line_code
 		dataType: string
+		lineageTag: 358a3cd9-9f1e-4e58-9121-a27348a30d50
 		summarizeBy: none
 		sourceColumn: line_code
 
 	column line_name
 		dataType: string
+		lineageTag: 00d6758a-c889-47dc-b783-33d6e2b8b25f
 		summarizeBy: none
 		sourceColumn: line_name
 
@@ -22,3 +25,4 @@ table dim_line
 					Typed
 
 	annotation PBI_ResultType = Table
+

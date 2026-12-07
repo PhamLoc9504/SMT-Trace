@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.0.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "5199138b97925394ad4a",
   "position": {
-    "x": 16,
-    "y": 568,
-    "z": 10,
-    "height": 136,
-    "width": 1248
+    "x": 224,
+    "y": 472,
+    "z": 7000,
+    "height": 236,
+    "width": 1040
   },
   "visual": {
     "visualType": "tableEx",
@@ -109,7 +109,6 @@
         }
       }
     },
-    "drillFilterOtherVisuals": true,
     "objects": {
       "values": [
         {
@@ -284,7 +283,7 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
                 }
               }
             }
@@ -304,7 +303,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Data quality checks'"
+                  "Value": "'Data quality checks (system-level: all sources, not filtered by line or incident)'"
                 }
               }
             },
@@ -336,6 +335,7 @@
           }
         }
       ]
-    }
+    },
+    "drillFilterOtherVisuals": true
   }
 }

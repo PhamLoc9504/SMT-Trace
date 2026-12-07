@@ -1,139 +1,167 @@
 table bi_capability_windows
+	lineageTag: 123b7547-0d2a-48de-8906-111fa6f58f0e
 
 	column line_code
 		dataType: string
+		lineageTag: 57271c23-b160-474e-891d-7dd39a1f1a05
 		summarizeBy: none
 		sourceColumn: line_code
 
 	column line_name
 		dataType: string
+		lineageTag: 4974546c-40d3-4dba-af74-3f0b7aaafa9b
 		summarizeBy: none
 		sourceColumn: line_name
 
 	column product_code
 		dataType: string
+		lineageTag: b808f57e-7aab-4f62-9f44-6ef43272f82e
 		summarizeBy: none
 		sourceColumn: product_code
 
 	column metric_name
 		dataType: string
+		lineageTag: 5b5ff363-2706-4705-9f6e-f806393f7c5d
 		summarizeBy: none
 		sourceColumn: metric_name
 
 	column metric_label
 		dataType: string
+		lineageTag: f617634d-81ed-42b8-ae24-ac924255e4fa
 		summarizeBy: none
 		sourceColumn: metric_label
 
 	column unit
 		dataType: string
+		lineageTag: a0bae1c1-6031-4546-8466-9654b4f552ac
 		summarizeBy: none
 		sourceColumn: unit
 
 	column window_label
 		dataType: string
+		lineageTag: 22d1558b-363c-467e-80b6-25115a46e35f
 		summarizeBy: none
 		sourceColumn: window_label
 
 	column recipe_code
 		dataType: string
+		lineageTag: 1c3879be-d952-4e1c-b74a-0c60b4c1d6dd
 		summarizeBy: none
 		sourceColumn: recipe_code
 
 	column recipe_label
 		dataType: string
+		lineageTag: b9a45b67-d4df-4167-92d1-80b6ff5a7b8d
 		summarizeBy: none
 		sourceColumn: recipe_label
 
 	column capability_band
 		dataType: string
+		lineageTag: c32e6f66-14b9-4666-97b1-89eee7f2cdc1
 		summarizeBy: none
 		sourceColumn: capability_band
 
 	column window_seq
 		dataType: int64
+		lineageTag: 5e82bae6-3db1-4341-8217-3ab9b757b72d
 		summarizeBy: none
 		sourceColumn: window_seq
 
 	column recipe_version
 		dataType: int64
+		lineageTag: d5513f76-2502-4aa8-a9b4-5d9b4a8b062d
 		summarizeBy: none
 		sourceColumn: recipe_version
 
 	column sample_n
 		dataType: int64
+		lineageTag: de585a76-28de-45ea-b50a-a4c382e3643e
 		summarizeBy: none
 		sourceColumn: sample_n
 
 	column window_start_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: 04aa2688-6030-4c7a-a4b7-96574ead8a78
 		summarizeBy: none
 		sourceColumn: window_start_utc
 
 	column window_end_utc
 		dataType: dateTime
 		formatString: yyyy-MM-dd HH:mm
+		lineageTag: 46fa439a-dc7b-4009-83b2-f79fd8785ff5
 		summarizeBy: none
 		sourceColumn: window_end_utc
 
 	column window_start_sim_hour
 		dataType: double
+		lineageTag: d7f3684f-4544-4cbf-80bf-aedab13e067a
 		summarizeBy: none
 		sourceColumn: window_start_sim_hour
 
 	column window_end_sim_hour
 		dataType: double
+		lineageTag: ed1e05c4-965a-4699-ab0e-394d75210f47
 		summarizeBy: none
 		sourceColumn: window_end_sim_hour
 
 	column mean
 		dataType: double
+		lineageTag: 1a31ee42-7bf5-4799-a3fb-6a66ad177841
 		summarizeBy: none
 		sourceColumn: mean
 
 	column sigma
 		dataType: double
+		lineageTag: 73d7580d-11a2-4b6c-a5b9-8f595cbb0c61
 		summarizeBy: none
 		sourceColumn: sigma
 
 	column min_value
 		dataType: double
+		lineageTag: 7d5be523-12d0-4f53-8280-b4c8d981e113
 		summarizeBy: none
 		sourceColumn: min_value
 
 	column max_value
 		dataType: double
+		lineageTag: afc05031-cec4-4dc5-8981-2f5725190d84
 		summarizeBy: none
 		sourceColumn: max_value
 
 	column lsl
 		dataType: double
+		lineageTag: a7103510-bee2-4d90-ae51-3f317c767e27
 		summarizeBy: none
 		sourceColumn: lsl
 
 	column usl
 		dataType: double
+		lineageTag: 7088a2e2-8602-42d9-94e7-3358752f48bc
 		summarizeBy: none
 		sourceColumn: usl
 
 	column cp
 		dataType: double
+		lineageTag: 817c6432-198a-4d98-adef-589514a84515
 		summarizeBy: none
 		sourceColumn: cp
 
 	column cpu
 		dataType: double
+		lineageTag: 555c68e5-4e6d-49b3-9851-befa4b498b84
 		summarizeBy: none
 		sourceColumn: cpu
 
 	column cpl
 		dataType: double
+		lineageTag: e37dbc58-0ec0-49e1-92ae-84b8eddc8c6d
 		summarizeBy: none
 		sourceColumn: cpl
 
 	column cpk
 		dataType: double
+		lineageTag: 73035288-b103-4106-96ce-0da663ac0c45
 		summarizeBy: none
 		sourceColumn: cpk
 
@@ -149,3 +177,4 @@ table bi_capability_windows
 					Typed
 
 	annotation PBI_ResultType = Table
+
