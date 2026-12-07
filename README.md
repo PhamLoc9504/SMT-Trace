@@ -29,40 +29,112 @@ report has to cite that evidence for every claim it makes.
 
 ## Architecture
 
+Data moves left to right through five stages. Each stage is one or two tools:
+
+<table>
+  <tr>
+    <th>① Generate</th><th></th><th>② Capture</th><th></th><th>③ Land</th><th></th><th>④ Transform</th><th></th><th>⑤ Serve</th>
+  </tr>
+  <tr align="center">
+    <td>
+      <img src="https://cdn.simpleicons.org/python" height="36" alt="Python"><br><b>Simulator</b><br><sub>Python 3.12</sub><br><br>
+      <img src="https://cdn.simpleicons.org/postgresql" height="36" alt="PostgreSQL"><br><b>OLTP</b><br><sub>PostgreSQL 16</sub>
+    </td>
+    <td>➜</td>
+    <td>
+      <img src="https://debezium.io/assets/images/color_black_debezium_type_600px.svg" height="22" alt="Debezium"><br><b>CDC</b><br><sub>Debezium 3.7</sub><br><br>
+      <img src="https://cdn.simpleicons.org/apachekafka" height="36" alt="Apache Kafka"><br><b>Broker</b><br><sub>Kafka 4.3, KRaft</sub>
+    </td>
+    <td>➜</td>
+    <td>
+      <img src="https://cdn.simpleicons.org/rust" height="36" alt="RustFS"><br><b>Data lake</b><br><sub>RustFS (S3 API)</sub><br><br>
+      <img src="https://cdn.simpleicons.org/apacheparquet" height="36" alt="Apache Parquet"><br><b>Files</b><br><sub>Parquet, hourly</sub>
+    </td>
+    <td>➜</td>
+    <td>
+      <img src="https://cdn.simpleicons.org/apacheairflow" height="36" alt="Apache Airflow"><br><b>Orchestration</b><br><sub>Airflow 3.3, every 5 min</sub><br><br>
+      <img src="https://docs.getdbt.com/img/dbt-logo.svg" height="28" alt="dbt"><br><b>Warehouse models</b><br><sub>dbt Core on PostgreSQL 16</sub>
+    </td>
+    <td>➜</td>
+    <td>
+      <img src="https://raw.githubusercontent.com/microsoft/PowerBI-Icons/main/SVG/Power-BI.svg" height="36" alt="Power BI"><br><b>Primary BI</b><br><sub>Power BI Desktop</sub><br><br>
+      <img src="https://cdn.simpleicons.org/streamlit" height="36" alt="Streamlit"><br><b>Optional dev UI</b><br><sub>Streamlit, grounded report</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="9" align="center">
+      <img src="https://cdn.simpleicons.org/docker" height="20" alt="Docker"> Everything runs in Docker Compose, memory-limited ·
+      <img src="https://cdn.simpleicons.org/githubactions" height="20" alt="GitHub Actions"> CI on GitHub Actions ·
+      <img src="https://cdn.simpleicons.org/uv" height="20" alt="uv"> Python dependencies via uv
+    </td>
+  </tr>
+</table>
+
+**How one record travels**
+1. **Generate.** The simulator writes boards, recipes, paste batches, maintenance and QC results into the OLTP
+   database (INSERT / UPDATE only, never DELETE). It streams oven telemetry straight to Kafka.
+2. **Capture.** Debezium reads the PostgreSQL write-ahead log (logical replication) and publishes every row change
+   to a Kafka topic, with its before and after image.
+3. **Land.** `lake-sink` consumes the topics and writes Parquet files to RustFS, partitioned by hour. This is the raw
+   history that can be replayed or backfilled.
+4. **Transform.** Every 5 minutes, Airflow copies new lake files into **Bronze** (raw JSON). dbt then builds
+   **Silver** (typed, deduplicated, UTC) and **Gold** (SCD2 dimensions, facts, SPC limits, incidents, evidence), and
+   runs the tests.
+5. **Serve.** Power BI imports the flat `gold.bi_*` tables. The optional Streamlit app shows the evidence and a report
+   that may cite only Gold rows.
+
+The same flow, with the components inside each stage:
+
 ```mermaid
 flowchart LR
-    SIM["Simulator<br/>seeded, 2 lines, 3 scenarios"]
-    OLTP[("PostgreSQL 16<br/>OLTP, 5 tables, no FKs")]
-    DBZ["Debezium 3.7<br/>CDC, pgoutput"]
-    KAFKA{{"Kafka 4.3<br/>KRaft"}}
-    SINK["lake-sink<br/>Python, at-least-once"]
-    LAKE[("RustFS S3<br/>Parquet, hourly partitions")]
-
-    subgraph AF ["Airflow 3.3, DAG smt_pipeline, every 5 min"]
-        direction LR
-        LOAD["load_bronze<br/>idempotent COPY"] --> DBT["dbt build<br/>Silver, Gold, tests"]
+    subgraph S1 ["① Generate"]
+        SIM["🏭 Simulator<br/>seeded, 2 lines, 3 scenarios"]
+        OLTP[("🐘 PostgreSQL 16 OLTP<br/>5 tables, no FKs")]
     end
 
-    subgraph DWH ["PostgreSQL 16 DWH"]
-        direction LR
-        BRZ["bronze<br/>raw JSONB"] --> SLV["silver<br/>typed, deduped, UTC"] --> GLD["gold<br/>SCD2, facts, SPC, incidents"]
-        AUD["audit<br/>dbt test runs"]
+    subgraph S2 ["② Capture"]
+        DBZ["🔄 Debezium 3.7<br/>CDC, pgoutput"]
+        KAFKA{{"📨 Kafka 4.3<br/>KRaft topics"}}
     end
 
-    PBI["Power BI Desktop<br/>Import gold.bi_*"]
-    ST["Streamlit dev-ui<br/>evidence + grounded report"]
+    subgraph S3 ["③ Land"]
+        SINK["📥 lake-sink<br/>at-least-once"]
+        LAKE[("🪣 RustFS S3<br/>Parquet, hourly partitions")]
+    end
+
+    subgraph S4 ["④ Transform: Airflow DAG smt_pipeline, every 5 min"]
+        LOAD["⏱️ load_bronze<br/>idempotent COPY"]
+        BRZ["🥉 bronze<br/>raw JSONB"]
+        SLV["🥈 silver<br/>typed, deduped, UTC"]
+        GLD["🥇 gold<br/>SCD2, facts, SPC, incidents"]
+        AUD["🧪 audit<br/>dbt test runs"]
+    end
+
+    subgraph S5 ["⑤ Serve"]
+        PBI["📊 Power BI Desktop<br/>Import gold.bi_*"]
+        ST["🖥️ Streamlit dev-ui<br/>evidence + grounded report"]
+    end
 
     SIM -->|INSERT / UPDATE| OLTP
     OLTP -->|logical replication| DBZ --> KAFKA
     SIM -->|oven telemetry| KAFKA
     KAFKA --> SINK --> LAKE
-    LAKE --> LOAD
-    LOAD --> BRZ
-    DBT --> SLV
-    DBT --> GLD
-    DBT --> AUD
+    LAKE --> LOAD --> BRZ
+    BRZ -->|dbt build| SLV -->|dbt build| GLD
+    GLD -.->|on-run-end hook| AUD
     GLD --> PBI
     GLD --> ST
+
+    classDef gen fill:#EFF6FF,stroke:#2563EB,color:#0F172A
+    classDef cap fill:#FFF7ED,stroke:#EA580C,color:#0F172A
+    classDef land fill:#F5F3FF,stroke:#7C3AED,color:#0F172A
+    classDef xform fill:#F0FDFA,stroke:#0D9488,color:#0F172A
+    classDef serve fill:#FEFCE8,stroke:#CA8A04,color:#0F172A
+    class SIM,OLTP gen
+    class DBZ,KAFKA cap
+    class SINK,LAKE land
+    class LOAD,BRZ,SLV,GLD,AUD xform
+    class PBI,ST serve
 ```
 
 Every claim in the report must cite a Gold evidence row, and a validator checks it before it is shown.
