@@ -1,0 +1,186 @@
+Phase 3: incident detection, evidence mart, Incident evidence tab, grounded report
+
+Context
+
+- Phase 2 is complete: smoke_e2e 13/13 (2 skipped) on smoke and 15/15 on full; pytest 167 passed.
+- Phase 3 (CLAUDE.md) covers incident detection, mart_incident_evidence, the evidence page and the AI report. The docs define no sub-steps.
+- User decisions:
+  - split Phase 3 into 4 documented steps and build all of them now;
+  - optional LLM mode via stdlib urllib (no new dependency).
+- Rule 8: detection, mart and report use only Gold data.
+  - optional LLM mode via stdlib urllib (no new dependency).
+- Rule 8: detection, mart and report use only Gold data. Ground truth is read only by tests and smoke_e2e.py.
+
+Measured on the current data (read-only queries on full; generator for smoke QC). The spec's proposed triggers do not work as written:
+- "3 flagged points in 30 min" with rules 1-4 fires on every metric all week, mostly from rule 4.
+- What is clean:
+  - ≥ 3 rule-1 points in 30 min: only S1 (SMT-03 h30-38) and S3 (SMT-02 from h86);
+  - ≥ 8 rule-2/3 points in 30 min: only S1 and S3 (from h84);
+  - zero false positives on soak and ramp.
+- Hourly p-chart, 2 hours in a row: with n = 30 per hour, 2 fails in an hour already exceed the UCL. That gives a false positive on SMT-02 at h76-77.
+- 2-hour bins (n = 60), 2 bins in a row, pooled per-product baseline p (3/480 = 0.63 %):
+  - full: S1 SMT-03 h30-34, S2 SMT-02 h54-62 and SMT-03 h54-58, S3 SMT-02 h104-110;
+  - smoke: S1 only (SMT-03 h12-18); gives a false positive on SMT-02 at h76-77.
+- 2-hour bins (n = 60), 2 bins in a row, pooled per-product baseline p (3/480 = 0.63 %):
+  - full: S1 SMT-03 h30-34, S2 SMT-02 h54-62 and SMT-03 h54-58, S3 SMT-02 h104-110;
+  - smoke: S1 only (SMT-03 h12-18);
+  - no false positives.
+
+  The pooled p is used because SMT-03 has 0/240 baseline fails, so a per-line p of 0 would make the UCL 0.
+
+  The pooled p is used because SMT-03 has 0/240 baseline fails, so a per-line p of 0 would make the UCL 0.
+
+Step 1: incident detection (gold.mart_incident)
+
+Thresholds as dbt vars in dbt_project.yml (proposed, tuned as above):
+- incident_signal_window_min: 30, incident_rule_1_min: 3, incident_trend_min: 8;
+- incident_qc_bin_h: 2, incident_qc_bin_min_n: 20, incident_qc_bins_in_row: 2; 3, incident_trend_min: 8;
+- incident_qc_bin_h: 2, incident_qc_bin_min_n: 20, incident_qc_bins_in_row: 2; 3, incident_trend_min: 8;
+- incident_qc_bin_h: 2, incident_qc_bin_min_n: 20, incident_qc_bins_in_row: 2;
+- incident_close_gap_min: 60, incident_factor_lookback_min: 240.
+
+dbt/models/gold/mart_incident.sql, a table rebuilt each run:
+1. Process signals from spc_points (flags not null). Per line and metric, over a range 30 min preceding window:
+   - a point signals when it closes a window with ≥ 3 rule-1 points, or ≥ 8 points with rule 2 or 3;
+   - signal start/end = the first/last flagged point of that window.
+2. Quality signals from fct_qc_inspection ⋈ fct_board_reflow, by the board's reflow time:
+   - bins via date_bin('2 hours', reflow_start_utc, baseline_start_utc) per line;
+   - p0 = baseline fails / baseline inspections pooled per product (spc_baseline window);
+   - a bin with n ≥ 20 is flagged when p > p0 + 3·sqrt(p0(1-p0)/n);
+   - two flagged bins in a row form a signal from the first bin's start to the second bin's end.
+3. Merging (gaps and islands): per line, signals ordered by start start a new incident when they begin more than 60 min after the running max end.
+4. Output columns:
+   - incident_id = INC-<line_code>-<yyyymmddHHMM of start, UTC>;
+   - line_code, product_code, window_start_utc, window_end_utc;
+   - triggers (process, quality or both), signal_metrics (sorted list), process_signal_n, quality_bins_n;
+   - status: closed when the newest board is ≥ 60 min after the end, else open;
+   - _computed_at.
+- The ids are a pure function of Gold facts, which smoke_e2e already proves equal to a full rebuild. So the ids are the same after an incremental or a full rebuild, and change only when late data really changes a window.
+
+Tests
+- _gold.yml: descriptions for the model and every column; unique / not_null on incident_id; accepted values for status and triggers.
+- dbt unit tests:
+  - incident_merges_signals_within_the_gap_and_splits_after (rule-1 points, a 70 min gap → 2 incidents with the expected ids);
+  - incident_qc_needs_two_flagged_bins_in_a_row (given fct_* and the seed).
+
+Expected incidents. full: 4 (S1 SMT-03 about h30-38; S2 SMT-02 h54-62 and SMT-03 h54-58; S3 SMT-02 about h84-110). smoke: 1 (S1 SMT-03 h12-18).
+
+Step 2: evidence mart (gold.mart_incident_evidence)
+
+- Long format, one row per item, for every line of the incident's product.
+- scope is affected when the line has its own incident overlapping this window, else control (S2: both lines are affected).
+- Columns as in spc-and-evidence.md: evidence_id <incident_id>:<category>:<metric_name>:<line_code>, scope, category, metric, unit, baseline/incident value, delta, texts, n, the four window timestamps, and completeness_pct (Σ inspected / Σ reflowed of mart_qc_completeness over the window's hours).
+
+Metric rows (baseline window = the spc_baseline seed):
+- process: the mean of each of the 4 SPC metrics, plus <metric>_signal_pct (% of points with any rule), from spc_points;
+- equipment (new category): mean_fan_rpm from fct_board_reflow;
+- quality:
+  - defect_rate_pct and mean_void_pct (fct_qc_inspection by reflow time);
+  - top_defect_code (texts: the most frequent code in each window; value = its share of failures, %).
+
+Factor rows. One row per entity that starts on that line in [start − 240 min, end]:
+- recipe (metric_name = v<version>, texts v1 · 245 °C → v2 · 252 °C);
+- material (metric_name = batch code; baseline_text = the line's previous batch; incident_text = the batch's current status from dim_material_batch);
+- maintenance (metric_name = maintenance code; incident_text = event_type · description).
+
+For each factor row:
+- incident_value = minutes from the incident start to the entity's start on that line (negative = before the onset);
+- unit = min.
+
+Tests
+- descriptions for every column;
+- unique + not_null on evidence_id;
+- accepted values for scope and category;
+- relationships (a test, not a constraint) from incident_id to mart_incident;
+- singular test assert_every_incident_has_evidence_for_every_line.
+
+Gold services (services/gold.py): fetch_incidents(), fetch_incident_evidence(incident_id) (parameterized) and fetch_latest_dbt_run() (reuses fetch_dbt_test_runs(limit=1)).
+
+Step 3: dashboard tab "Incident evidence"
+
+In dashboard/app.py, a 5th tab:
+- an incident selector from fetch_incidents, showing the id, line, window, triggers and status;
+- a compact evidence table per category, with affected and control lines side by side (baseline, incident, delta, n);
+- the factor rows (recipe, batch, maintenance) with their minutes to onset;
+- completeness_pct, and a warning if the latest dbt run did not pass;
+- explicit empty and error states.
+
+Charts are not needed (tables only), so RAM stays flat.
+- tests/test_dashboard_app_integration.py: the 5 tab labels, and the tab renders for each incident.
+- smoke_e2e check_dashboard already counts tabs.
+
+Step 4: report generator and validator (src/smt_trace/report/)
+
+template.py: build_report(incident, evidence, dbt_status) -> list[Claim]
+- Claim(section, text, evidence_ids); sections are summary, hypotheses, evidence, ruled_out, data_gaps, next_checks.
+- Deterministic and offline. Numbers in the text are formatted from the cited rows' fields.
+- Candidates on the incident line:
+  - recipe: a version starting within [−240, +30] min with a setpoint change;
+  - material: a batch starting within [−240, +30] min;
+  - maintenance: an entry starting within [−240, +30] min;
+  - equipment: mean_fan_rpm ≥ 5 % below baseline.
+- For each candidate:
+  - for: shared by every affected line; batch status QUARANTINED; the control line unchanged on fan; a CORRECTIVE entry at the window end, after which the signals stop;
+  - against / ruled out:
+    - a control line had the same factor (same batch or maintenance) and stayed normal;
+    - the factor is on only some affected lines;
+    - the factor started after the onset (> +30 min, for example the S3 rollover at +4 h or the S2 maintenance at +60 min).
+  - Rank by (for − against), ties by a fixed category order.
+- data_gaps: completeness_pct < 100, and the dbt run not pass.
+- next_checks: fixed text per top category.
+
+validator.py: validate(claims, evidence) -> list[str] (problems)
+1. Every claim cites ≥ 1 id that exists. The exception is a data_gaps claim with no id.
+2. Every number in the text matches a numeric field of a cited row at the stated precision (baseline_value, incident_value, delta, baseline_n, incident_n, completeness_pct, abs allowed).
+   - Tokens attached to letters or codes do not count as numbers, for example SMT-03, SP-0008, v2, INC-….
+
+llm.py: llm_report(...)
+- Used only when common/config.llm_settings() finds LLM_BASE_URL, LLM_MODEL and an optional LLM_API_KEY.
+- urllib POST to {base}/chat/completions with a system prompt and the incident's evidence JSON only (Gold rows, codes not UUIDs). It asks for {"claims": [...]}, with a timeout of 60 s.
+- On a parse error, a network error or any validator problem: discard it, show the template report and the reason.
+- On a parse error, a network error or any validator problem: discard it, show the template report and the reason.
+- The dashboard calls it only on a button press, and labels it "LLM output".
+- .env.example gets blank LLM_* entries; the compose dashboard environment gets LLM_*: ${LLM_*:-}.
+
+Dashboard: the report section under the evidence. Each claim shows its text and its evidence ids. Selecting an id shows the cited row.
+
+Unit tests (no stack)
+- tests/test_report_template.py: synthetic S1/S2/S3-shaped evidence ranks recipe / material / equipment first and rules out material / maintenance / material.
+- tests/test_report_validator.py: good claims pass; an unknown id, an uncited number, a wrong precision or a missing citation fail; code tokens are ignored.
+- tests/test_report_llm.py: a fake urlopen covers parse and fallback; no network.
+
+smoke_e2e (2 new checks, 17 in total)
+
+- incidents match scenarios (both presets):
+  - every scenario on the preset has an incident overlapping its window on each affected line;
+  - its start is within the window ± tolerance (S1 30 min; S2 2 h; S3 8 h, gradual) and its end within 1 h of the window end, or inside the window;
+  - no incident on a control line in the window;
+  - 0 incidents outside the scenario windows (none in the baseline);
+  - evidence exists for every line, and evidence_id values are unique.
+- incident report grounded (both presets): for each matched incident, the template report validates with 0 problems. The top hypothesis category equals true_cause_category (S1 recipe, S2 material, S3 equipment). The distractor category is among the ruled-out factors.
+
+Docs
+
+- CLAUDE.md: status, the 4 Phase 3 steps (done), commands (17 checks, LLM env), and next = Phase 4 after approval.
+- spc-and-evidence.md:
+  - the incident rules as tuned, with the measured table;
+  - the evidence row catalogue (metric and factor rows, the equipment category);
+  - the dashboard tab;
+  - the template ranking, validator and LLM as built.
+- data-model.md: mart_incident and mart_incident_evidence grains and tests.
+- architecture.md: the report/ module, the dashboard LLM env and tab 5.
+- runbook.md: the e2e rows, LLM setup and troubleshooting.
+- coding-conventions.md: the testing rows.
+- walkthrough.md: a Vietnamese section with incident and evidence queries and how to read the report.
+
+Verification
+
+1. uv run ruff check ., uv run ruff format --check ., then uv run pytest -m "not integration".
+2. smoke_e2e --reset (smoke): 15/15 with 2 skipped. Then smoke_e2e --reset --preset full: 17/17. Both delete local data.
+3. On full:
+   - uv run --env-file .env pytest (full suite);
+   - dbt build, build_dbt_docs.py and check_schema.py;
+   - manual queries of mart_incident and the evidence per incident;
+   - docker stats (dashboard well under 256 MiB).
+4. If a threshold misses on real Gold (for example a smoke false positive from trend rules), retune the dbt var with data, never loosen a check, and document it.
+5. Report in Vietnamese, then stop before Phase 4.
